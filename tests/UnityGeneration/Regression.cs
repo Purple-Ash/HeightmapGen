@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -11,6 +12,7 @@ using Debug = UnityEngine.Debug;
 static class Program
 {
     static int scenarios;
+    static readonly string ModelDirectory = Path.Combine(Path.GetTempPath(), "HeightmapGenRegression");
     static void Set(TerrainGen terrain, string name, object value) =>
         typeof(TerrainGen).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(terrain, value);
     static void Invoke(TerrainGen terrain, string name) =>
@@ -169,6 +171,16 @@ static class Program
         Check.That(commits == 1 && Chunk.Meshes.Count == 1 && Chunk.Meshes[0].Size == 5, "R did not commit draft before snapshot");
         scenarios++;
     }
+    static void ErosionPadding()
+    {
+        var terrain = New(TerrainGen.GeneratorType.HydraulicErosion, workers: 0, chunks: 1);
+        Set(terrain, "padding", 6);
+        terrain.Regenerate();
+        Pump(terrain, () => HeightmapGenAPI.LastErosionPadding == 6);
+        Finish(terrain);
+        Check.That(Debug.Errors == 0, "erosion padding did not reach the native generator");
+        scenarios++;
+    }
     static void EmptyAndInvalid()
     {
         var terrain = New(chunks: 0); Finish(terrain);
@@ -208,6 +220,10 @@ static class Program
 
     static void Main()
     {
+        Directory.CreateDirectory(ModelDirectory);
+        File.WriteAllBytes(Path.Combine(ModelDirectory, "best_step6126.onnx"), Array.Empty<byte>());
+        File.WriteAllBytes(Path.Combine(ModelDirectory, "erosion_model.onnx"), Array.Empty<byte>());
+        UnityEngine.Application.streamingAssetsPath = ModelDirectory;
         foreach (bool dispose in new[] { false, true })
         {
             MonoBehaviour.DisposeOnStop = dispose;
@@ -216,7 +232,7 @@ static class Program
                     foreach (int workers in new[] { 0, 3 }) Snapshot(type, cache, workers);
             Restart(false); Restart(true); SlowCleanup(); BoundedQueueAndCancellation();
             ReadyChunksDoNotWaitForFirst(); Failure(false); Failure(true);
-            DisableEnableAndShutdown(); KeyboardAppliesDraft(); EmptyAndInvalid();
+            DisableEnableAndShutdown(); KeyboardAppliesDraft(); ErosionPadding(); EmptyAndInvalid();
         }
         StatisticsMath();
         Console.WriteLine($"PASS: {scenarios} generation/lifecycle scenarios and 6 analytic statistics cases.");

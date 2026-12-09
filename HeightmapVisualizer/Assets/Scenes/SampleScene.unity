@@ -578,10 +578,13 @@ MonoBehaviour:
   cacheable: 1
   generatorType: 0
   workerAmount: 3
+  bpModelPath: best_step6126.onnx
+  erosionModelPath: erosion_model.onnx
   erosionSeed: 0
   erosionIterations: 3
   erosionRadius: 5
   maxDropletLifetime: 30
+  padding: 5
   inertia: 0.219
   sedimentCapacityFactor: 4
   minSedimentCapacity: 0.04

@@ -1,6 +1,8 @@
 #pragma once
 #include "HeightmapGenAPI.h"
 #include "HeightmapGenContext.h"
+#include "onnxruntime_cxx_api.h"
+#include <array>
 #include <vector>
 #include <unordered_map>
 #include <memory>
@@ -41,8 +43,8 @@ public:
 	void requestPoint(Vec2Int pos, bool forceSingleThreaded = false);
 	bool probeChunk(Vec2Int pos, float* buffer);
 	bool probePoint(Vec2Int pos, float* point);
-	void cleanChunkFromCache(Vec2Int pos);
-	void clearAllCache();
+	virtual void cleanChunkFromCache(Vec2Int pos);
+	virtual void clearAllCache();
 
 	ContextImpl* getContext() const;
 	const CommonSettings& getSettings() const;
@@ -105,4 +107,82 @@ class HydraulicErosionGeneratorImpl : public GeneratorImpl {
 
 public:
 	HydraulicErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, const HydraulicErosionSettings& erosionSettings);
+};
+
+class OnnxGeneratorImpl : public GeneratorImpl {
+    std::mutex inferenceMutex;
+    Ort::Session session;
+    Ort::MemoryInfo memoryInfo;
+    Ort::IoBinding ioBinding;
+    Ort::AllocatorWithDefaultOptions allocator;
+    Ort::RunOptions runOptions;
+
+    Ort::AllocatedStringPtr inputLayerName;
+protected:
+    std::vector<int64_t> inputTensorShape;
+    std::size_t inputTensorElements;
+
+    std::vector<float> inputBuffer;
+    Ort::Value inputValue;
+
+    Ort::AllocatedStringPtr outputLayerName;
+    std::vector<int64_t> outputTensorShape;
+    std::size_t outputTensorElements;
+
+    virtual void fillInput(Vec2Int chunkPos) = 0;
+    void generateChunkData(Vec2Int chunkPos, float* buffer) override;
+    float getHeight(Vec2Int pos) override;
+
+public:
+    OnnxGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const char* modelPath);
+};
+
+/// @brief Neural-network powered terrain generator, adapted from "A step towards procedural terrain generation with GANs" 2017 Beckham, Pal
+///
+/// Paper: https://arxiv.org/abs/1707.03383
+/// Github: https://github.com/christopher-beckham/gan-heightmaps
+///
+class BPGeneratorImpl : public OnnxGeneratorImpl {
+    void fillInput(Vec2Int chunkPos) override;
+
+public:
+    BPGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const BPGeneratorSettings& bpSettings);
+};
+
+class ModelErosionGeneratorImpl : public OnnxGeneratorImpl {
+    std::shared_ptr<GeneratorImpl> baseGenerator;
+    void fillInput(Vec2Int chunkPos) override;
+
+public:
+    ModelErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const ModelErosionSettings& modelErosionSettings);
+
+};
+
+class SimpleBlenderImpl : public GeneratorImpl {
+private:
+	struct BlenderChunkData {
+		uint8_t flags = 0;
+		std::vector<float> mask{};
+		std::vector<float> chunk{};
+	};
+	BlenderSettings blenderSettings;
+	std::shared_ptr<GeneratorImpl> baseGenerator;
+	std::mutex blenderMutex;
+    std::unordered_map<Vec2Int, std::shared_ptr<BlenderChunkData>> maskCache;
+
+    std::shared_ptr<BlenderChunkData> getBlenderChunkData(Vec2Int pos);
+	void calculateCorrectionAlongEdge(std::shared_ptr<BlenderChunkData> target, std::shared_ptr<BlenderChunkData> neighbour, Edge edge);
+	void correctSharedCorner(std::shared_ptr<BlenderChunkData> northEast, std::shared_ptr<BlenderChunkData> southEast, std::shared_ptr<BlenderChunkData> southWest, std::shared_ptr<BlenderChunkData> northWest);
+    void correctSharedBoundary(std::shared_ptr<BlenderChunkData> first, std::shared_ptr<BlenderChunkData> second, Edge edge);
+    void applyCorrectionsToChunk(std::shared_ptr<SimpleBlenderImpl::BlenderChunkData> chunkAndMask, float* buffer);
+
+protected:
+	float getHeight(Vec2Int pos) override;
+	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
+
+public:
+	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);
+    	
+	void cleanChunkFromCache(Vec2Int pos) override;
+	void clearAllCache() override;
 };
