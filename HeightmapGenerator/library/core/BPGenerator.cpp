@@ -24,10 +24,6 @@ void torchRandn(std::vector<float>& buffer, std::seed_seq& seed) {
 BPGeneratorImpl::BPGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const BPGeneratorSettings& bpSettings)
 	: OnnxGeneratorImpl(ctx, commonSettings, bpSettings.modelPath) {}
 
-bool BPGeneratorImpl::isDeterministic() {
-	return true;
-}
-
 void BPGeneratorImpl::fillInput(Vec2Int chunkPos) {
 	std::seed_seq seed{
 		static_cast<uint32_t>(settings.seed),

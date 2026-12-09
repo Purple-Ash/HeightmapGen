@@ -100,7 +100,7 @@ Generator createModelErosion(int resolution, float amplitude, ModelErosionSettin
 }
 
 static std::vector<Sampler> samplers = {
-	{createSimple(createRandomGenerator, 1, 1), "Random Generator"},
+	{createSimple(createWhiteNoiseGenerator, 1, 1), "White Noise Generator"},
 	{createSimple(createCoordinateGenerator, 0.5, 0.001), "Coordinate Generator"},
 	{createSimple(createVoronoiGenerator, 0.03, 1), "Voronoi Generator"},
 	{createSimple(createPerlinGenerator, 0.05, 1), "Perlin Generator"},

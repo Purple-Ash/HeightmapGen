@@ -399,11 +399,6 @@ float SimpleBlenderImpl::getHeight(Vec2Int pos) {
 	return chunk[localPos.x * settings.resolution + localPos.y];
 }
 
-// Blender itself is deterministic, but the baseGenerator might not be
-bool SimpleBlenderImpl::isDeterministic() {
-    return baseGenerator->isDeterministic();
-}
-
 // TODO: manage blender cache
 void SimpleBlenderImpl::cleanChunkFromCache(Vec2Int pos) {
 	std::lock_guard lock(blenderMutex);

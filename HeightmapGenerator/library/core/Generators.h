@@ -46,8 +46,6 @@ public:
 	virtual void cleanChunkFromCache(Vec2Int pos);
 	virtual void clearAllCache();
 
-	virtual bool isDeterministic() = 0;
-
 	ContextImpl* getContext() const;
 	const CommonSettings& getSettings() const;
 
@@ -62,15 +60,13 @@ class CoordinateGeneratorImpl : public GeneratorImpl {
 
 public:
 	CoordinateGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {}
-	bool isDeterministic() override;
 };
 
-class RandomGeneratorImpl : public GeneratorImpl {
+class WhiteNoiseGeneratorImpl : public GeneratorImpl {
 	float getHeight(Vec2Int pos) override;
 
 public:
-	RandomGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {}
-	bool isDeterministic() override;
+	WhiteNoiseGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {}
 };
 
 class PerlinGeneratorImpl : public GeneratorImpl {
@@ -79,7 +75,6 @@ class PerlinGeneratorImpl : public GeneratorImpl {
 
 public:
 	PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
-	bool isDeterministic() override;
 };
 
 class BrownianPerlinGeneratorImpl : public GeneratorImpl {
@@ -94,7 +89,6 @@ class BrownianPerlinGeneratorImpl : public GeneratorImpl {
 
 public:
 	BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
-	bool isDeterministic() override;
 };
 
 class VoronoiGeneratorImpl : public GeneratorImpl {
@@ -102,7 +96,6 @@ class VoronoiGeneratorImpl : public GeneratorImpl {
 
 	public:
 		VoronoiGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
-		bool isDeterministic() override;
 };
 
 class HydraulicErosionGeneratorImpl : public GeneratorImpl {
@@ -113,8 +106,7 @@ class HydraulicErosionGeneratorImpl : public GeneratorImpl {
 	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
 
 public:
-    HydraulicErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, const HydraulicErosionSettings& erosionSettings);
-    bool isDeterministic() override;
+	HydraulicErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, const HydraulicErosionSettings& erosionSettings);
 };
 
 class OnnxGeneratorImpl : public GeneratorImpl {
@@ -155,7 +147,6 @@ class BPGeneratorImpl : public OnnxGeneratorImpl {
 
 public:
     BPGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const BPGeneratorSettings& bpSettings);
-    bool isDeterministic() override;
 };
 
 class ModelErosionGeneratorImpl : public OnnxGeneratorImpl {
@@ -165,7 +156,6 @@ class ModelErosionGeneratorImpl : public OnnxGeneratorImpl {
 public:
     ModelErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const ModelErosionSettings& modelErosionSettings);
 
-    bool isDeterministic() override;
 };
 
 class SimpleBlenderImpl : public GeneratorImpl {
@@ -193,7 +183,6 @@ protected:
 public:
 	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);
     	
-	bool isDeterministic() override;
 	void cleanChunkFromCache(Vec2Int pos) override;
 	void clearAllCache() override;
 };
