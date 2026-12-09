@@ -24,9 +24,9 @@ HG_API Generator createCoordinateGenerator(Context ctx, CommonSettings commonSet
 	return ctx->registerGenerator(std::make_shared<CoordinateGeneratorImpl>(ctx, commonSettings));
 }
 
-HG_API Generator createStaticNoiseGenerator(Context ctx, CommonSettings commonSettings) {
+HG_API Generator createWhiteNoiseGenerator(Context ctx, CommonSettings commonSettings) {
 	if (!ctx) return nullptr;
-	return ctx->registerGenerator(std::make_shared<StaticNoiseGeneratorImpl>(ctx, commonSettings));
+	return ctx->registerGenerator(std::make_shared<WhiteNoiseGeneratorImpl>(ctx, commonSettings));
 }
 
 HG_API Generator createVoronoiGenerator(Context ctx, CommonSettings commonSettings) {

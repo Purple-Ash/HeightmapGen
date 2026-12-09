@@ -529,7 +529,7 @@ TEST(BlenderTests, BlenderProducesMatchingSharedEdgesForIndependentChunks) {
 		ASSERT_NE(ctx, nullptr);
 
 		CommonSettings settings{ 123, 1.0f, 1.0f, resolution, true };
-		Generator base = createStaticNoiseGenerator(ctx, settings);
+		Generator base = createWhiteNoiseGenerator(ctx, settings);
 		ASSERT_NE(base, nullptr);
 		Generator blender = createBlenderGenerator(
 			ctx, settings, BlenderSettings{ blendingRadius, 1, base });

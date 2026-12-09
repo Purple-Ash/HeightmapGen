@@ -183,7 +183,7 @@ void GeneratorImpl::fastDrain() {
 	drain.store(true, std::memory_order_relaxed);
 }
 
-float StaticNoiseGeneratorImpl::getHeight(Vec2Int pos) {
+float WhiteNoiseGeneratorImpl::getHeight(Vec2Int pos) {
 	return whiteNoise(pos.x, pos.y, static_cast<int32_t>(settings.seed)) * settings.amplitude;
 }
 

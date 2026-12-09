@@ -62,11 +62,11 @@ public:
 	CoordinateGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {}
 };
 
-class StaticNoiseGeneratorImpl : public GeneratorImpl {
+class WhiteNoiseGeneratorImpl : public GeneratorImpl {
 	float getHeight(Vec2Int pos) override;
 
 public:
-	StaticNoiseGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {}
+	WhiteNoiseGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {}
 };
 
 class PerlinGeneratorImpl : public GeneratorImpl {
