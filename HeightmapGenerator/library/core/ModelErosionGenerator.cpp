@@ -10,10 +10,6 @@ ModelErosionGeneratorImpl::ModelErosionGeneratorImpl(ContextImpl* ctx, const Com
 	}
 }
 
-bool ModelErosionGeneratorImpl::isDeterministic() {
-	return baseGenerator->isDeterministic();
-}
-
 void ModelErosionGeneratorImpl::fillInput(Vec2Int chunkPos) {
 	const int32_t inputSize = inputTensorShape[2];
 	const int32_t outputSize = settings.resolution;
