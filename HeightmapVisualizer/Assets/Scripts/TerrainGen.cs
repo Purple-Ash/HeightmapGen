@@ -15,7 +15,9 @@ public class TerrainGen : MonoBehaviour
         Perlin,
         BrownianNoise,
         BPGenerator,
-        ModelErosion
+        ModelErosion,
+        ErosionFilter,
+        ErosionRidgeMap
     }
 
     [AttributeUsage(AttributeTargets.Field)]
@@ -50,6 +52,10 @@ public class TerrainGen : MonoBehaviour
     [SerializeField] private float amplitude = 5.0f;
     [SerializeField] private ulong seed = 0;
     [SerializeField] private bool cacheable = true;
+    [Tooltip("Request the ridge-map layer when the selected generator supports it. Other generators still output height only.")]
+    [SerializeField] private bool outputRidgeMapLayer = true;
+    [Tooltip("Use an available ridge-map layer in terrain visualizations. Missing ridge maps are treated as zero.")]
+    [SerializeField] private bool visualizeRidgeMapLayer = true;
     [SerializeField] private GeneratorType generatorType = GeneratorType.HydraulicErosion;
 
     [Header("Generation Scheduling")]
@@ -104,6 +110,54 @@ public class TerrainGen : MonoBehaviour
     [GeneratorSpecific(GeneratorType.HydraulicErosion)]
     [Min(0.0f)][SerializeField] private float initialWaterVolume = 1.0f;
 
+    [Header("Procedural Erosion Filter")]
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0001f)][SerializeField] private float filterScale = 0.15f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterStrength = 0.22f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterGullyWeight = 0.5f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0001f)][SerializeField] private float filterDetail = 1.5f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterRidgeRounding = 0.1f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterCreaseRounding;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterInputRounding = 0.1f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterOctaveRounding = 2.0f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterInputOnset = 1.25f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterGullyOnset = 1.25f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterRidgeInputOnset = 2.8f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterRidgeGullyOnset = 1.5f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterAssumedSlope = 0.7f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Range(0.0f, 1.0f)][SerializeField] private float filterAssumedSlopeMix = 1.0f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0001f)][SerializeField] private float filterCellScale = 0.7f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Range(0.0f, 1.0f)][SerializeField] private float filterNormalization = 0.5f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Range(0, 16)][SerializeField] private int filterOctaves = 5;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(0.0f)][SerializeField] private float filterGain = 0.5f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Min(1.0f)][SerializeField] private float filterLacunarity = 2.0f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [SerializeField] private float filterValleyAltitude = 0.2f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [SerializeField] private float filterPeakAltitude = 0.8f;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [SerializeField] private float filterHeightOffset;
+    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Range(0.0f, 1.0f)][SerializeField] private float filterHeightOffsetFade;
+
     public static bool IsGenerating { get; private set; }
     public bool KeyboardShortcutsEnabled { get; set; } = true;
     public event Action BeforeRegenerateChunks;
@@ -119,6 +173,7 @@ public class TerrainGen : MonoBehaviour
     public double ElapsedGenerationSeconds => generationTimer.Elapsed.TotalSeconds;
     public int CompletedChunkCount { get; private set; }
     public double AverageChunkGenerationSeconds => CompletedChunkCount > 0 ? ElapsedGenerationSeconds / CompletedChunkCount : 0.0;
+    public bool VisualizeRidgeMapLayer => visualizeRidgeMapLayer;
 
     private readonly Stopwatch generationTimer = new Stopwatch();
     private double sampleHeightSum;
@@ -286,7 +341,8 @@ public class TerrainGen : MonoBehaviour
             scale = scale /  100f,
             amplitude = amplitude,
             resolution = resolution,
-            cacheable = cacheable
+            cacheable = cacheable,
+            requestedLayers = outputRidgeMapLayer ? HeightmapGenAPI.RidgeMapLayer : 0u
         };
 
         HeightmapGenAPI.HydraulicErosionSettings erosionSettings = new HeightmapGenAPI.HydraulicErosionSettings {
@@ -304,6 +360,32 @@ public class TerrainGen : MonoBehaviour
             gravity = gravity,
             initialSpeed = initialSpeed,
             initialWaterVolume = initialWaterVolume
+        };
+        HeightmapGenAPI.ErosionFilterSettings filterSettings = new HeightmapGenAPI.ErosionFilterSettings
+        {
+            erosionScale = filterScale,
+            strength = filterStrength,
+            gullyWeight = filterGullyWeight,
+            detail = filterDetail,
+            ridgeRounding = filterRidgeRounding,
+            creaseRounding = filterCreaseRounding,
+            inputRounding = filterInputRounding,
+            octaveRounding = filterOctaveRounding,
+            inputOnset = filterInputOnset,
+            gullyOnset = filterGullyOnset,
+            ridgeInputOnset = filterRidgeInputOnset,
+            ridgeGullyOnset = filterRidgeGullyOnset,
+            assumedSlope = filterAssumedSlope,
+            assumedSlopeMix = filterAssumedSlopeMix,
+            cellScale = filterCellScale,
+            normalization = filterNormalization,
+            octaves = filterOctaves,
+            gain = filterGain,
+            lacunarity = filterLacunarity,
+            valleyAltitude = filterValleyAltitude,
+            peakAltitude = filterPeakAltitude,
+            heightOffset = filterHeightOffset,
+            heightOffsetFade = filterHeightOffsetFade
         };
 
         string generationBPModelPath = bpModelPath;
@@ -411,6 +493,7 @@ public class TerrainGen : MonoBehaviour
             {
                 generationSession = new TerrainGenerationSession(generationType, commonSettings, erosionSettings,
                     bpSettings, modelErosionSettings, generationUsesBlender, blenderSettings,
+                    filterSettings,
                     generationChunkCount.x, generationChunkCount.y,
                     generationWorkerCount);
             }
@@ -477,17 +560,19 @@ public class TerrainGen : MonoBehaviour
         spawnedChunks.Add(instance);
         if (instance.TryGetComponent<Chunk>(out var chunk))
         {
-            chunk.generateMesh(result.Heights, settings.resolution, settings.resolution, spacing, settings.amplitude);
+            chunk.generateMesh(result.Pixels, settings.resolution, settings.resolution,
+                spacing, settings.amplitude, result.Stride, result.LayerMask);
             ChunkGenerated?.Invoke(chunk);
         }
-        CollectTerrainStatistics(result.Heights, settings.resolution, spacing);
+        CollectTerrainStatistics(result.Pixels, settings.resolution, spacing, result.Stride);
         CompletedChunkCount++;
     }
 
-    private void CollectTerrainStatistics(float[] heights, int size, float spacing)
+    private void CollectTerrainStatistics(float[] pixels, int size, float spacing, int stride)
     {
-        foreach (float height in heights)
+        for (int index = 0; index < size * size; index++)
         {
+            float height = pixels[index * stride];
             if (!HasHeightStatistics || height > HighestHeight) HighestHeight = height;
             if (!HasHeightStatistics || height < LowestHeight) LowestHeight = height;
             sampleHeightSum += height;
@@ -502,10 +587,10 @@ public class TerrainGen : MonoBehaviour
                 for (int y = 0; y < size - 1; y++)
                 {
                     int index = x * size + y;
-                    double h00 = heights[index];
-                    double h01 = heights[index + 1];
-                    double h10 = heights[index + size];
-                    double h11 = heights[index + size + 1];
+                    double h00 = pixels[index * stride];
+                    double h01 = pixels[(index + 1) * stride];
+                    double h10 = pixels[(index + size) * stride];
+                    double h11 = pixels[(index + size + 1) * stride];
                     AddTrianglesStatistics(h00, h01, h10, (h10 - h00) / spacing, (h01 - h00) / spacing);
                     AddTrianglesStatistics(h10, h01, h11, (h11 - h01) / spacing, (h11 - h10) / spacing);
                 }

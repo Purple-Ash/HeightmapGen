@@ -1,0 +1,51 @@
+# Procedural erosion filter
+
+The **ErosionFilter** generator applies Rune Skovbo Johansen's Advanced Terrain
+Erosion Filter to a Brownian Perlin heightmap on the CPU. **ErosionRidgeMap**
+shows the same filter's ridge map, where -1 marks creases and +1 marks ridges.
+Both choices are available in the Unity TerrainGen generator selector.
+
+The filter draws slope-aligned gullies with Phacelle noise. Each octave changes
+the gully direction for the next octave, while slope masks, rounding, altitude
+fade, and normalization control how strongly the detail appears. All filter
+controls are exposed in TerrainGen. The defaults follow the reference
+implementation; the source terrain is this project's Brownian Perlin generator.
+
+The **Terrain Common Settings / Scale** value also controls the erosion sampling
+coordinates. The Unity component divides this value by 100 before passing it
+to the native API, so the component's default of **2** gives a native scale of
+**0.02**. A chunk resolution of at least **65** is a useful starting point.
+The filter scale is measured in the scaled terrain coordinate system, so
+increasing it makes wider gullies. The source height is normalized by its
+generator amplitude before filtering; the final height is multiplied by the
+output amplitude. The ridge map is dimensionless and ignores output amplitude.
+
+Native callers can wrap any existing point-sampleable generator:
+
+~~~cpp
+CommonSettings baseSettings{seed, 0.02f, 1.0f, 129, false};
+Generator base = createBrownianPerlinGenerator(ctx, baseSettings);
+CommonSettings outputSettings{seed, 0.02f, 5.0f, 129, true};
+ErosionFilterSettings filter{};
+filter.baseGeneratorImpl = base;
+Generator terrain = createErosionFilterGenerator(ctx, outputSettings, filter);
+// Destroy terrain before base, then destroy the context.
+~~~
+
+The filter samples the source with a one-point halo for finite-difference
+slopes. Its noise is keyed by world cell coordinates and output seed. It stores
+no state from neighboring chunks, so request order does not affect output.
+The same world-grid border points have identical values in adjacent chunks.
+Caching the source is optional; the Unity integration uses an uncached source
+to avoid storing temporary source chunks.
+
+This is a visual erosion filter, not a physical water or sediment simulation.
+Its cell hash and Brownian Perlin source differ from the shader reference, so
+it does not produce pixel-identical images. On this development machine, a
+release x64 build produced a 129x129 filtered chunk in about 61 ms with five
+octaves, compared with about 2 ms for the unfiltered Brownian Perlin source
+(serial, uncached, ten chunks). Cost scales approximately with sample count
+and octave count. Lower **Octaves** first when generation time matters most.
+
+See [third-party notices](../THIRD_PARTY_NOTICES.md) for attribution and
+license information.

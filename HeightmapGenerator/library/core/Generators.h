@@ -32,7 +32,9 @@ protected:
 	CommonSettings settings;
 
 	virtual float getHeight(Vec2Int pos) = 0;
+	virtual void samplePointData(Vec2Int pos, float* buffer);
 	virtual void generateChunkData(Vec2Int chunkPos, float* buffer);
+	virtual uint32_t getOutputLayerMask() const;
 
 public:
 	GeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
@@ -40,6 +42,9 @@ public:
 
 	void getChunk(Vec2Int pos, float* buffer, bool forceSingleThreaded = false);
 	float getPoint(Vec2Int pos, bool forceSingleThreaded = false);
+	void getPointData(Vec2Int pos, float* buffer, bool forceSingleThreaded = false);
+	int32_t getOutputStride() const;
+	uint32_t outputLayerMask() const;
 	virtual void requestChunk(Vec2Int pos, bool forceSingleThreaded = false);
 	void requestPoint(Vec2Int pos, bool forceSingleThreaded = false);
 	bool probeChunk(Vec2Int pos, float* buffer);
@@ -108,6 +113,20 @@ class HydraulicErosionGeneratorImpl : public GeneratorImpl {
 
 public:
 	HydraulicErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, const HydraulicErosionSettings& erosionSettings);
+};
+
+class ErosionFilterGeneratorImpl : public GeneratorImpl {
+	ErosionFilterSettings erosionSettings;
+	std::shared_ptr<GeneratorImpl> baseGenerator;
+
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+
+public:
+	ErosionFilterGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings,
+		const ErosionFilterSettings& erosionSettings);
 };
 
 class OnnxGeneratorImpl : public GeneratorImpl {
@@ -181,7 +200,9 @@ private:
 
 protected:
 	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
 	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
 
 public:
 	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);

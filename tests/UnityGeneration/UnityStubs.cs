@@ -71,11 +71,13 @@ namespace UnityEngine.InputSystem
 }
 public class Chunk
 {
-    public static readonly List<(int Size, float Scale, float Amplitude)> Meshes = new();
-    public void generateMesh(float[] data, int x, int y, float scale, float amplitude)
+    public static readonly List<(int Size, float Scale, float Amplitude, int Stride)> Meshes = new();
+    public void generateMesh(float[] data, int x, int y, float scale, float amplitude,
+        int stride = 1, uint layerMask = 0)
     {
-        Check.That(data.Length == x * y, "mesh buffer dimensions");
-        Meshes.Add((x, scale, amplitude));
+        Check.That(data.Length == x * y * stride, "mesh buffer dimensions");
+        Check.That(stride == 1 + (layerMask == 0 ? 0 : 1), "mesh stride and layer mask");
+        Meshes.Add((x, scale, amplitude, stride));
     }
 }
 static class Check

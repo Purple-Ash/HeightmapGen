@@ -17,7 +17,8 @@ public abstract class TerrainVisualization : MonoBehaviour, ITerrainVisualizatio
     [Tooltip("Optional material override. Leave empty to use the chunk's material.")]
     [SerializeField] private Material surfaceMaterial;
 
-    public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? gameObject.name : displayName;
+    protected virtual string DefaultName => gameObject.name;
+    public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? DefaultName : displayName;
     public Sprite Icon => icon;
 
     public abstract void Apply(TerrainVisualizationContext context);

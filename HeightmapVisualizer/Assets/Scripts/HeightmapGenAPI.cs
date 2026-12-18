@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 public static class HeightmapGenAPI
 {
     private const string DLL_NAME = "HeightmapGen";
+    public const uint RidgeMapLayer = 1u;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct CommonSettings
@@ -14,6 +15,7 @@ public static class HeightmapGenAPI
         public int resolution;
         [MarshalAs(UnmanagedType.I1)]
         public bool cacheable;
+        public uint requestedLayers;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -52,6 +54,64 @@ public static class HeightmapGenAPI
             initialSpeed = 1.0f,
             initialWaterVolume = 1.0f,
             baseGeneratorImpl = IntPtr.Zero
+        };
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ErosionFilterSettings
+    {
+        public IntPtr baseGeneratorImpl;
+        public float erosionScale;
+        public float strength;
+        public float gullyWeight;
+        public float detail;
+        public float ridgeRounding;
+        public float creaseRounding;
+        public float inputRounding;
+        public float octaveRounding;
+        public float inputOnset;
+        public float gullyOnset;
+        public float ridgeInputOnset;
+        public float ridgeGullyOnset;
+        public float assumedSlope;
+        public float assumedSlopeMix;
+        public float cellScale;
+        public float normalization;
+        public int octaves;
+        public float gain;
+        public float lacunarity;
+        public float valleyAltitude;
+        public float peakAltitude;
+        public float heightOffset;
+        public float heightOffsetFade;
+        public int outputMode;
+
+        public static ErosionFilterSettings Default => new ErosionFilterSettings
+        {
+            erosionScale = 0.15f,
+            strength = 0.22f,
+            gullyWeight = 0.5f,
+            detail = 1.5f,
+            ridgeRounding = 0.1f,
+            creaseRounding = 0.0f,
+            inputRounding = 0.1f,
+            octaveRounding = 2.0f,
+            inputOnset = 1.25f,
+            gullyOnset = 1.25f,
+            ridgeInputOnset = 2.8f,
+            ridgeGullyOnset = 1.5f,
+            assumedSlope = 0.7f,
+            assumedSlopeMix = 1.0f,
+            cellScale = 0.7f,
+            normalization = 0.5f,
+            octaves = 5,
+            gain = 0.5f,
+            lacunarity = 2.0f,
+            valleyAltitude = 0.2f,
+            peakAltitude = 0.8f,
+            heightOffset = 0.0f,
+            heightOffsetFade = 0.0f,
+            outputMode = 0
         };
     }
 
@@ -109,6 +169,9 @@ public static class HeightmapGenAPI
     public static extern IntPtr createHydraulicErosionGenerator(IntPtr ctx, CommonSettings commonSettings, HydraulicErosionSettings erosionSettings);
 
     [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr createErosionFilterGenerator(IntPtr ctx, CommonSettings commonSettings, ErosionFilterSettings erosionSettings);
+
+    [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr createBlenderGenerator(IntPtr ctx, CommonSettings commonSettings, BlenderSettings blenderSettings);
 
     [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
@@ -124,6 +187,15 @@ public static class HeightmapGenAPI
 
     [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
     public static extern float getPoint(IntPtr generator, int x, int y);
+
+    [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void getPointData(IntPtr generator, int x, int y, [Out] float[] buffer);
+
+    [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int getOutputStride(IntPtr generator);
+
+    [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint getOutputLayerMask(IntPtr generator);
 
     [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
     public static extern void requestChunk(IntPtr generator, int x, int y);

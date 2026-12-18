@@ -6,12 +6,14 @@ using System.Threading.Tasks;
 
 public static class HeightmapGenAPI
 {
+    public const uint RidgeMapLayer = 1u;
     public struct CommonSettings
     {
         public ulong seed;
         public float scale, amplitude;
         public int resolution;
         public bool cacheable;
+        public uint requestedLayers;
     }
     public struct HydraulicErosionSettings
     {
@@ -19,6 +21,23 @@ public static class HeightmapGenAPI
         public float inertia, sedimentCapacityFactor, minSedimentCapacity, erodeSpeed, depositSpeed;
         public float evaporateSpeed, gravity, initialSpeed, initialWaterVolume;
         public IntPtr baseGeneratorImpl;
+    }
+    public struct ErosionFilterSettings
+    {
+        public IntPtr baseGeneratorImpl;
+        public float erosionScale, strength, gullyWeight, detail;
+        public float ridgeRounding, creaseRounding, inputRounding, octaveRounding;
+        public float inputOnset, gullyOnset, ridgeInputOnset, ridgeGullyOnset;
+        public float assumedSlope, assumedSlopeMix, cellScale, normalization;
+        public int octaves;
+        public float gain, lacunarity, valleyAltitude, peakAltitude, heightOffset, heightOffsetFade;
+        public int outputMode;
+        public static ErosionFilterSettings Default => new ErosionFilterSettings
+        {
+            erosionScale = 0.15f, strength = 0.22f, gullyWeight = 0.5f, detail = 1.5f,
+            cellScale = 0.7f, octaves = 5, gain = 0.5f, lacunarity = 2f,
+            valleyAltitude = 0.2f, peakAltitude = 0.8f
+        };
     }
     public struct BlenderSettings { public int blendingRadius, edgeSamplingRadius; public IntPtr baseGeneratorImpl; }
     public struct BPGeneratorSettings { public string modelPath; }
@@ -33,6 +52,7 @@ public static class HeightmapGenAPI
     {
         public IntPtr Context, Base;
         public CommonSettings Settings;
+        public uint OutputLayers;
         public ConcurrentDictionary<(int, int), Task<float[]>> Jobs = new();
     }
     static readonly ConcurrentDictionary<IntPtr, Context> contexts = new();
@@ -99,6 +119,17 @@ public static class HeightmapGenAPI
         if (id != IntPtr.Zero) generators[id].Base = erosion.baseGeneratorImpl;
         return id;
     }
+    public static IntPtr createErosionFilterGenerator(IntPtr context, CommonSettings settings, ErosionFilterSettings filter)
+    {
+        Check.That(generators.ContainsKey(filter.baseGeneratorImpl), "erosion filter base missing");
+        var id = createPerlinGenerator(context, settings);
+        if (id != IntPtr.Zero)
+        {
+            generators[id].Base = filter.baseGeneratorImpl;
+            generators[id].OutputLayers = filter.outputMode == 0 ? settings.requestedLayers & 1u : 0u;
+        }
+        return id;
+    }
     public static IntPtr createBlenderGenerator(IntPtr context, CommonSettings settings, BlenderSettings blender)
     {
         Check.That(generators.ContainsKey(blender.baseGeneratorImpl), "blender base missing");
@@ -107,9 +138,17 @@ public static class HeightmapGenAPI
         Check.That(blender.blendingRadius > 0 && blender.blendingRadius * 2 <= settings.resolution, "blender radius invalid");
         Check.That(blender.edgeSamplingRadius > 0 && blender.edgeSamplingRadius <= settings.resolution, "blender sampling radius invalid");
         var id = createPerlinGenerator(context, settings);
-        if (id != IntPtr.Zero) generators[id].Base = blender.baseGeneratorImpl;
+        if (id != IntPtr.Zero)
+        {
+            generators[id].Base = blender.baseGeneratorImpl;
+            generators[id].OutputLayers = baseGenerator.OutputLayers;
+        }
         return id;
     }
+    public static int getOutputStride(IntPtr id) =>
+        generators.TryGetValue(id, out var generator) ? 1 + (generator.OutputLayers != 0 ? 1 : 0) : 0;
+    public static uint getOutputLayerMask(IntPtr id) =>
+        generators.TryGetValue(id, out var generator) ? generator.OutputLayers : 0;
     static float[] Compute(Generator generator, int x, int y)
     {
         var ctx = contexts[generator.Context];
@@ -121,8 +160,13 @@ public static class HeightmapGenAPI
             Interlocked.Increment(ref calls);
             Gate.Wait();
             if (HoldFirstChunk && x == -1) FirstChunkGate.Wait();
-            var data = new float[generator.Settings.resolution * generator.Settings.resolution];
-            Array.Fill(data, (float)generator.Settings.resolution);
+            int stride = 1 + (generator.OutputLayers != 0 ? 1 : 0);
+            var data = new float[generator.Settings.resolution * generator.Settings.resolution * stride];
+            for (int i = 0; i < data.Length; i += stride)
+            {
+                data[i] = generator.Settings.resolution;
+                if (stride > 1) data[i + 1] = 0.25f;
+            }
             return data;
         }
         finally { Interlocked.Decrement(ref active); ctx.Pool.Release(); }
@@ -148,7 +192,8 @@ public static class HeightmapGenAPI
     {
         Entry();
         var gen = generators[id];
-        Check.That(buffer.Length == gen.Settings.resolution * gen.Settings.resolution, "buffer dimensions");
+        Check.That(buffer.Length == gen.Settings.resolution * gen.Settings.resolution
+            * getOutputStride(id), "buffer dimensions");
         if (gen.Settings.cacheable)
         {
             if (!gen.Jobs.ContainsKey((x, y))) requestChunk(id, x, y);

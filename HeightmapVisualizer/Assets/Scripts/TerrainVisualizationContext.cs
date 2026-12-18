@@ -8,6 +8,7 @@ public sealed class TerrainVisualizationContext
     public Renderer Renderer { get; }
     public Transform Transform { get; }
     public float Amplitude { get; }
+    public bool HasRidgeMap { get; }
     public MaterialPropertyBlock Properties { get; } = new MaterialPropertyBlock();
 
     private readonly Color[] originalColors;
@@ -31,12 +32,14 @@ public sealed class TerrainVisualizationContext
         }
     }
 
-    public TerrainVisualizationContext(Mesh mesh, Renderer renderer, Transform transform, float amplitude)
+    public TerrainVisualizationContext(Mesh mesh, Renderer renderer, Transform transform,
+        float amplitude, bool hasRidgeMap)
     {
         Mesh = mesh;
         Renderer = renderer;
         Transform = transform;
         Amplitude = amplitude;
+        HasRidgeMap = hasRidgeMap;
         originalColors = mesh.colors;
         originalUVs = mesh.uv;
         if (renderer != null)

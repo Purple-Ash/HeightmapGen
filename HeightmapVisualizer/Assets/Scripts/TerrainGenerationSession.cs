@@ -11,11 +11,16 @@ internal sealed class TerrainGenerationSession : IDisposable
         public readonly int X;
         public readonly int Y;
 
-        public readonly float[] Heights;
+        // Interleaved pixels: [height, optional layers...] for each grid point.
+        public readonly float[] Pixels;
+        public readonly int Stride;
+        public readonly uint LayerMask;
 
-        public Result(int x, int y, float[] heights)
+        public Result(int x, int y, float[] pixels, int stride, uint layerMask)
         {
-            Heights = heights;
+            Pixels = pixels;
+            Stride = stride;
+            LayerMask = layerMask;
             X = x;
             Y = y;
         }
@@ -68,6 +73,16 @@ internal sealed class TerrainGenerationSession : IDisposable
         HeightmapGenAPI.ModelErosionSettings modelErosion, bool useBlender,
         HeightmapGenAPI.BlenderSettings blender,
         int width, int height, int workerCount)
+        : this(type, settings, erosion, bp, modelErosion, useBlender, blender,
+            HeightmapGenAPI.ErosionFilterSettings.Default, width, height, workerCount)
+    {
+    }
+
+    public TerrainGenerationSession(TerrainGen.GeneratorType type, HeightmapGenAPI.CommonSettings settings,
+        HeightmapGenAPI.HydraulicErosionSettings erosion, HeightmapGenAPI.BPGeneratorSettings bp,
+        HeightmapGenAPI.ModelErosionSettings modelErosion, bool useBlender,
+        HeightmapGenAPI.BlenderSettings blender, HeightmapGenAPI.ErosionFilterSettings filter,
+        int width, int height, int workerCount)
     {
         if (settings.resolution < 1 || width < 0 || height < 0)
         {
@@ -103,7 +118,7 @@ internal sealed class TerrainGenerationSession : IDisposable
         int window = Math.Max(1, Math.Min(Math.Min(count, Math.Max(1, workerCount)), bufferSlots));
         int nativeWorkers = settings.cacheable ? Math.Min(workerCount, window) : 0;
         results = new BlockingCollection<Result>(window);
-        Completion = Task.Run(() => Generate(type, settings, erosion, bp, modelErosion, useBlender, blender,
+        Completion = Task.Run(() => Generate(type, settings, erosion, bp, modelErosion, useBlender, blender, filter,
             width, height, count, samples, window, nativeWorkers));
     }
 
@@ -113,7 +128,7 @@ internal sealed class TerrainGenerationSession : IDisposable
     private void Generate(TerrainGen.GeneratorType type, HeightmapGenAPI.CommonSettings settings,
         HeightmapGenAPI.HydraulicErosionSettings erosion, HeightmapGenAPI.BPGeneratorSettings bp,
         HeightmapGenAPI.ModelErosionSettings modelErosion, bool useBlender,
-        HeightmapGenAPI.BlenderSettings blender,
+        HeightmapGenAPI.BlenderSettings blender, HeightmapGenAPI.ErosionFilterSettings filter,
         int width, int height,
         int count, int samples, int window, int workers)
     {
@@ -157,6 +172,18 @@ internal sealed class TerrainGenerationSession : IDisposable
                     erosion.baseGeneratorImpl = baseGenerator;
                     generator = HeightmapGenAPI.createHydraulicErosionGenerator(context, settings, erosion);
                     break;
+                case TerrainGen.GeneratorType.ErosionFilter:
+                case TerrainGen.GeneratorType.ErosionRidgeMap:
+                    var filterBaseSettings = settings;
+                    filterBaseSettings.amplitude = 1f;
+                    filterBaseSettings.cacheable = false;
+                    baseGenerator = HeightmapGenAPI.createBrownianPerlinGenerator(context, filterBaseSettings);
+                    if (baseGenerator == IntPtr.Zero)
+                        throw new InvalidOperationException("Failed to create erosion filter base generator.");
+                    filter.baseGeneratorImpl = baseGenerator;
+                    filter.outputMode = type == TerrainGen.GeneratorType.ErosionRidgeMap ? 1 : 0;
+                    generator = HeightmapGenAPI.createErosionFilterGenerator(context, settings, filter);
+                    break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(type));
             }
@@ -172,6 +199,14 @@ internal sealed class TerrainGenerationSession : IDisposable
                 generator = blenderGenerator;
             }
 
+            int stride = HeightmapGenAPI.getOutputStride(generator);
+            uint layerMask = HeightmapGenAPI.getOutputLayerMask(generator);
+            if (stride < 1 || stride > 32)
+                throw new InvalidOperationException($"Invalid native terrain output stride: {stride}.");
+            int values = checked(samples * stride);
+            int budgetSlots = (int)Math.Max(1L, BufferBudgetBytes / (2L * sizeof(float) * values));
+            window = Math.Min(window, budgetSlots);
+
             if (!settings.cacheable || workers == 0)
             {
                 for (int index = 0; index < count; index++)
@@ -179,10 +214,10 @@ internal sealed class TerrainGenerationSession : IDisposable
                     token.ThrowIfCancellationRequested();
                     int x = index / height - width / 2;
                     int y = index % height - height / 2;
-                    float[] data = new float[samples];
+                    float[] data = new float[values];
                     HeightmapGenAPI.getChunk(generator, x, y, data);
                     if (settings.cacheable) HeightmapGenAPI.cleanChunkFromCache(generator, x, y);
-                    results.Add(new Result(x, y, data), token);
+                    results.Add(new Result(x, y, data, stride, layerMask), token);
                 }
                 return;
             }
@@ -208,12 +243,12 @@ internal sealed class TerrainGenerationSession : IDisposable
                     int x = index / height - width / 2;
                     int y = index % height - height / 2;
                     if (!HeightmapGenAPI.probeChunk(generator, x, y, null)) continue;
-                    float[] data = new float[samples];
+                    float[] data = new float[values];
 
                     HeightmapGenAPI.getChunk(generator, x, y, data);
                     HeightmapGenAPI.cleanChunkFromCache(generator, x, y);
                     pending.RemoveAt(i);
-                    results.Add(new Result(x, y, data), token);
+                    results.Add(new Result(x, y, data, stride, layerMask), token);
                     received = true;
                     break;
                 }

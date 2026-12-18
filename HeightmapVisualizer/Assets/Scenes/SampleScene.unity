@@ -571,11 +571,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   chunkObject: {fileID: 4964449792824702691, guid: 43111e6e73b10cb428e02d79e5ca80eb, type: 3}
   chunkCount: {x: 3, y: 3}
-  resolution: 256
-  scale: 0.5
+  resolution: 1024
+  scale: 0.05
   amplitude: 45
   seed: 0
   cacheable: 1
+  outputRidgeMapLayer: 1
+  visualizeRidgeMapLayer: 1
   generatorType: 0
   workerAmount: 8
   bpModelPath: best_step6126.onnx
@@ -597,6 +599,29 @@ MonoBehaviour:
   gravity: 1
   initialSpeed: 1
   initialWaterVolume: 1
+  filterScale: 0.15
+  filterStrength: 0.22
+  filterGullyWeight: 0.5
+  filterDetail: 1.5
+  filterRidgeRounding: 0.1
+  filterCreaseRounding: 0
+  filterInputRounding: 0.1
+  filterOctaveRounding: 2
+  filterInputOnset: 1.25
+  filterGullyOnset: 1.25
+  filterRidgeInputOnset: 2.8
+  filterRidgeGullyOnset: 1.5
+  filterAssumedSlope: 0.7
+  filterAssumedSlopeMix: 1
+  filterCellScale: 0.7
+  filterNormalization: 0.5
+  filterOctaves: 5
+  filterGain: 0.5
+  filterLacunarity: 2
+  filterValleyAltitude: 0.2
+  filterPeakAltitude: 0.8
+  filterHeightOffset: 0
+  filterHeightOffsetFade: 0
 --- !u!114 &1367002563
 MonoBehaviour:
   m_ObjectHideFlags: 0
