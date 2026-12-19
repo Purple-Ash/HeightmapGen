@@ -18,17 +18,18 @@ from PIL import Image, ImageTk
 from terrain_graph import (SPECS, example_graph, export_png, render_node_preview,
                            sample_height_grid, validate_graph)
 from terrain_mesh_preview import TerrainMesh
+from terrain_components import group, sockets
 if os.name == "nt":
     from terrain_gl_preview import TerrainGLView
 else:
     TerrainGLView = None
 
 
-NODE_WIDTH = 210
+NODE_WIDTH = 246
 PORT_GAP = 23
 PREVIEW_SIZE = 126
 PAN_LIMIT = 10000
-MIN_ZOOM = 0.35
+MIN_ZOOM = 0.12
 MAX_ZOOM = 3.0
 
 
@@ -62,6 +63,7 @@ class Editor(tk.Tk):
         self.selected: str | None = None
         self.dragging: tuple[str, float, float] | None = None
         self.connecting: str | None = None
+        self.connecting_port = ""
         self.pointer = (0.0, 0.0)
         self.zoom = 1.0
         self.panning = False
@@ -112,6 +114,7 @@ class Editor(tk.Tk):
         ttk.Separator(toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10)
         ttk.Button(toolbar, text="New", command=self.new_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Open", command=self.open_graph).pack(side=tk.LEFT, padx=3)
+        ttk.Button(toolbar, text="Fit graph", command=self.fit_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Save", command=self.save_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Save as", command=lambda: self.save_graph(as_new=True)).pack(side=tk.LEFT, padx=3)
         ttk.Label(toolbar, text="Wheel: zoom · Left-drag empty space: pan · Right-click empty space: add",
@@ -143,14 +146,17 @@ class Editor(tk.Tk):
         self.canvas.bind("<Button-5>", lambda event: self._zoom_at(event, 1 / 1.2))
         self.bind("<KeyPress-space>", self.on_space_press)
         self.bind("<KeyRelease-space>", self.on_space_release)
-        self.bind("<Delete>", self.delete_selected)
+        self.canvas.bind("<Delete>", self.delete_selected)
         self.bind("<MouseWheel>", self._on_settings_wheel)
         self.add_menu = tk.Menu(self.canvas, tearoff=False)
+        categories = {}
+        for title in ("Noise", "Terrain", "Coordinates", "Math", "Terrain components", "Output"):
+            categories[title] = tk.Menu(self.add_menu, tearoff=False)
+            self.add_menu.add_cascade(label=title, menu=categories[title])
         for kind, spec in SPECS.items():
             if kind != "output":
-                self.add_menu.add_command(label=spec["title"],
-                                          command=lambda kind=kind: self.add_node(
-                                              kind, self._context_world))
+                categories[group(kind)].add_command(
+                    label=spec["title"], command=lambda kind=kind: self.add_node(kind, self._context_world))
 
         panel = ttk.Frame(panes, padding=8)
         panes.add(panel, weight=2)
@@ -344,6 +350,19 @@ class Editor(tk.Tk):
         self.canvas.yview_moveto(0.5)
         self.redraw()
 
+    def fit_graph(self) -> None:
+        nodes = self.graph["nodes"]
+        left, top = min(n["x"] for n in nodes), min(n["y"] for n in nodes)
+        right = max(n["x"] + NODE_WIDTH for n in nodes)
+        bottom = max(n["y"] + self._height(n) for n in nodes)
+        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
+        self.zoom = max(MIN_ZOOM, min(1.0, (w-48)/(right-left), (h-48)/(bottom-top)))
+        self.canvas.configure(scrollregion=self._scroll_region())
+        self.canvas.xview_moveto(0.5 + (left+right-w/self.zoom)/(4*PAN_LIMIT))
+        self.canvas.yview_moveto(0.5 + (top+bottom-h/self.zoom)/(4*PAN_LIMIT))
+        self._make_node_photos()
+        self.redraw()
+
     def _scroll_x(self, *args: str) -> None:
         self.canvas.xview(*args)
         self.redraw()
@@ -363,10 +382,12 @@ class Editor(tk.Tk):
         return self._preview_top(node) + PREVIEW_SIZE + 12
 
     def _preview_top(self, node: dict) -> int:
-        return max(60, 53 + len(SPECS[node["type"]]["inputs"]) * PORT_GAP)
+        rows = max(len(SPECS[node["type"]]["inputs"]), len(sockets(node["type"])))
+        return max(60, 53 + rows * PORT_GAP)
 
-    def _output_pos(self, node: dict) -> tuple[float, float]:
-        return float(node["x"] + NODE_WIDTH), float(node["y"] + 33)
+    def _output_pos(self, node: dict, pin: str | None = None) -> tuple[float, float]:
+        index = sockets(node["type"]).index(pin) if pin else 0
+        return float(node["x"] + NODE_WIDTH), float(node["y"] + 58 + index * PORT_GAP)
 
     def _input_pos(self, node: dict, port: str) -> tuple[float, float]:
         index = SPECS[node["type"]]["inputs"].index(port)
@@ -379,28 +400,31 @@ class Editor(tk.Tk):
         top = c.canvasy(0) / self.zoom
         right = c.canvasx(c.winfo_width()) / self.zoom
         bottom = c.canvasy(c.winfo_height()) / self.zoom
-        grid_left = 40 * math.floor(left / 40) - 40
-        grid_top = 40 * math.floor(top / 40) - 40
-        grid_right = 40 * math.ceil(right / 40) + 40
-        grid_bottom = 40 * math.ceil(bottom / 40) + 40
-        for x in range(grid_left, grid_right + 1, 40):
+        pitch = 40 if self.zoom >= 0.5 else 80 if self.zoom >= 0.25 else 160
+        grid_left = pitch * math.floor(left / pitch) - pitch
+        grid_top = pitch * math.floor(top / pitch) - pitch
+        grid_right = pitch * math.ceil(right / pitch) + pitch
+        grid_bottom = pitch * math.ceil(bottom / pitch) + pitch
+        for x in range(grid_left, grid_right + 1, pitch):
             c.create_line(x, grid_top, x, grid_bottom, fill="#e6e9ee")
-        for y in range(grid_top, grid_bottom + 1, 40):
+        for y in range(grid_top, grid_bottom + 1, pitch):
             c.create_line(grid_left, y, grid_right, y, fill="#e6e9ee")
         by_id = {n["id"]: n for n in self.graph["nodes"]}
         for node in self.graph["nodes"]:
             for port, source_id in node.get("inputs", {}).items():
                 if source_id not in by_id or port not in SPECS[node["type"]]["inputs"]:
                     continue
-                x1, y1 = self._output_pos(by_id[source_id])
+                pin = node.get("ports", {}).get(port)
+                x1, y1 = self._output_pos(by_id[source_id], pin)
                 x2, y2 = self._input_pos(node, port)
                 bend = max(45, abs(x2 - x1) / 2)
                 c.create_line(x1, y1, x1 + bend, y1, x2 - bend, y2, x2, y2,
-                              smooth=True, width=3, fill="#d34e48", tags=("connection",))
+                              smooth=True, width=max(1, round(2*self.zoom)),
+                              fill=self._wire_color(pin), tags=("connection",))
         if self.connecting:
             source = by_id.get(self.connecting)
             if source:
-                x1, y1 = self._output_pos(source)
+                x1, y1 = self._output_pos(source, self.connecting_port)
                 c.create_line(x1, y1, *self.pointer, width=2, dash=(5, 4),
                               fill="#c12c2c", tags=("temporary",))
         for node in self.graph["nodes"]:
@@ -414,21 +438,30 @@ class Editor(tk.Tk):
                                tags=(f"node:{nid}",))
             c.create_rectangle(x + 2, y + 2, x + NODE_WIDTH - 2, y + 47,
                                fill="#e7edf5", outline="", tags=(f"node:{nid}",))
-            c.create_text(x + 10, y + 13, text=SPECS[node["type"]]["title"],
+            compact = self.zoom < 0.42
+            c.create_text(x + 10, y + (23 if compact else 13), text=SPECS[node["type"]]["title"],
                           anchor="w", fill="#182338", font=("Segoe UI", max(4, round(10 * self.zoom)), "bold"),
                           tags=(f"node:{nid}",))
-            c.create_text(x + 10, y + 34, text=nid, anchor="w", fill="#626b78",
-                          font=("Segoe UI", max(4, round(9 * self.zoom))), tags=(f"node:{nid}",))
-            if node["type"] != "output":
-                ox, oy = self._output_pos(node)
-                c.create_oval(ox - 7, oy - 7, ox + 7, oy + 7, fill="#ca3b35",
-                              outline="white", width=2, tags=(f"out:{nid}",))
+            if not compact:
+                c.create_text(x + 10, y + 34, text=nid, anchor="w", fill="#626b78",
+                              font=("Segoe UI", max(4, round(9 * self.zoom))), tags=(f"node:{nid}",))
+            for pin in sockets(node["type"]):
+                ox, oy = self._output_pos(node, pin)
+                color = self._wire_color(pin)
+                c.create_oval(ox - 7, oy - 7, ox + 7, oy + 7, fill=color,
+                              outline="white", width=1, tags=(f"out:{nid}:{pin}",))
+                if self.zoom >= 0.42:
+                    c.create_text(ox - 11, oy, text=pin.replace("_", " "), anchor="e",
+                                  fill=color, font=("Segoe UI", round(9*self.zoom)), tags=(f"node:{nid}",))
             for port in SPECS[node["type"]]["inputs"]:
                 ix, iy = self._input_pos(node, port)
                 c.create_oval(ix - 7, iy - 7, ix + 7, iy + 7, fill="#d99035",
                               outline="white", width=2,
                               tags=(f"in:{nid}:{port}",))
-                c.create_text(ix + 11, iy, text=port.replace("_", " "), anchor="w",
+                if self.zoom < 0.42:
+                    continue
+                label = "height" if node["type"] == "output" and port == "source" else port
+                c.create_text(ix + 11, iy, text=label.replace("_", " "), anchor="w",
                               fill="#303642", font=("Segoe UI", max(4, round(9 * self.zoom))), tags=(f"node:{nid}",))
             top = y + self._preview_top(node)
             left = x + (NODE_WIDTH - PREVIEW_SIZE) // 2
@@ -445,6 +478,16 @@ class Editor(tk.Tk):
                               fill="#777e89", font=("Segoe UI", max(4, round(9 * self.zoom))),
                               tags=(f"node:{nid}",))
         c.scale("all", 0, 0, self.zoom, self.zoom)
+
+    @staticmethod
+    def _wire_color(pin):
+        if pin in ("ridge", "ridge_mask", "mask"):
+            return "#24815b"
+        if pin in ("delta", "phase", "target"):
+            return "#8447ad"
+        if pin in ("height", "value", None):
+            return "#c43d36"
+        return "#2867ac"
 
     def _canvas_xy(self, event: tk.Event) -> tuple[float, float]:
         return self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
@@ -495,20 +538,24 @@ class Editor(tk.Tk):
         return "break"
 
     def _tag_at(self, x: float, y: float, prefix: str) -> str | None:
-        for item in reversed(self.canvas.find_overlapping(x - 7, y - 7, x + 7, y + 7)):
+        r = min(7, 3 * self.zoom)
+        for item in reversed(self.canvas.find_overlapping(x - r, y - r, x + r, y + r)):
             for tag in self.canvas.gettags(item):
                 if tag.startswith(prefix):
                     return tag[len(prefix):]
         return None
 
-    def schedule_previews(self) -> None:
-        self.schedule_terrain_grid()
+    def schedule_previews(self, terrain=True) -> None:
+        if terrain:
+            self.schedule_terrain_grid()
         self._preview_generation += 1
         if self._preview_timer is not None:
             self.after_cancel(self._preview_timer)
         self._preview_timer = self.after(250, self._start_previews)
 
-    def _start_previews(self) -> None:
+    def _start_previews(self, only=None) -> None:
+        if self._preview_timer is not None:
+            self.after_cancel(self._preview_timer)
         self._preview_timer = None
         if self._preview_busy:
             self._preview_pending = True
@@ -516,6 +563,8 @@ class Editor(tk.Tk):
         self._preview_busy = True
         generation = self._preview_generation
         snapshot = copy.deepcopy(self.graph)
+        images = self.node_previews.copy() if only else {}
+        errors = self.node_preview_errors.copy() if only else {}
         try:
             start_x = int(self.export_vars["start_x"].get())
             start_y = int(self.export_vars["start_y"].get())
@@ -523,17 +572,15 @@ class Editor(tk.Tk):
             start_x = start_y = 0
 
         def work() -> None:
-            images: dict[str, Image.Image] = {}
-            errors: dict[str, str] = {}
             for node in snapshot["nodes"]:
+                if only and node["id"] != only:
+                    continue
+                images.pop(node["id"], None)
+                errors.pop(node["id"], None)
                 try:
-                    if node["type"] == "output":
-                        source = node.get("inputs", {}).get("source")
-                        if source in images:
-                            images[node["id"]] = images[source]
-                            continue
                     images[node["id"]] = render_node_preview(
-                        snapshot, node["id"], start_x=start_x, start_y=start_y)
+                        snapshot, node["id"], start_x=start_x, start_y=start_y,
+                        channel=node.get("preview"), signed=node.get("signed_preview", False))
                 except Exception as error:
                     errors[node["id"]] = ("Connect inputs" if "needs input" in str(error)
                                           else str(error)[:80])
@@ -566,9 +613,9 @@ class Editor(tk.Tk):
         x, y = self._canvas_xy(event)
         out = self._tag_at(x, y, "out:")
         if out:
-            self.connecting = out
+            self.connecting, self.connecting_port = out.rsplit(":", 1)
             self.pointer = (x / self.zoom, y / self.zoom)
-            self.select(out)
+            self.select(self.connecting)
             self.redraw()
             return
         nid = self._tag_at(x, y, "node:")
@@ -605,7 +652,9 @@ class Editor(tk.Tk):
             if target:
                 node_id, port = target.split(":", 1)
                 if node_id != self.connecting and not self._depends_on(self.connecting, node_id):
-                    self._node(node_id).setdefault("inputs", {})[port] = self.connecting
+                    node = self._node(node_id)
+                    node.setdefault("inputs", {})[port] = self.connecting
+                    node.setdefault("ports", {})[port] = self.connecting_port
                     self.schedule_previews()
                 else:
                     self.status.set("Connection would create a cycle")
@@ -631,6 +680,7 @@ class Editor(tk.Tk):
         if target:
             node_id, port = target.split(":", 1)
             self._node(node_id).get("inputs", {}).pop(port, None)
+            self._node(node_id).get("ports", {}).pop(port, None)
             self.redraw()
             self.schedule_previews()
         elif self._tag_at(x, y, "node:") is None:
@@ -670,6 +720,24 @@ class Editor(tk.Tk):
             self.after_idle(lambda: self.settings_canvas.yview_moveto(0))
             self.redraw()
             return
+        preview = ttk.Frame(self.inspector_body)
+        preview.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(preview, text="Preview").pack(side=tk.LEFT)
+        channel = tk.StringVar(value=node.get("preview") or "Automatic")
+        signed = tk.BooleanVar(value=node.get("signed_preview", False))
+        def update_preview(*_):
+            node["preview"] = None if channel.get() == "Automatic" else channel.get()
+            node["signed_preview"] = signed.get()
+            if self._preview_busy or self._preview_timer is not None:
+                self.schedule_previews(terrain=False)
+            else:
+                self._start_previews(only=node_id)
+        choices = ["Automatic", *sockets(node["type"])]
+        picker = ttk.Combobox(preview, textvariable=channel, values=choices,
+                              width=14, state="readonly")
+        picker.pack(side=tk.LEFT, padx=6)
+        picker.bind("<<ComboboxSelected>>", update_preview)
+        ttk.Checkbutton(preview, text="Signed", variable=signed, command=update_preview).pack(side=tk.LEFT)
         params = {**SPECS[node["type"]]["params"], **node.get("params", {})}
         for key, value in params.items():
             row = ttk.Frame(self.inspector_body)
@@ -686,15 +754,16 @@ class Editor(tk.Tk):
                 var = tk.StringVar(value=str(value))
                 ttk.Entry(row, textvariable=var, width=14).pack(side=tk.LEFT, fill=tk.X, expand=True)
             self.param_vars[key] = var
-        ttk.Button(self.inspector_body, text="Apply parameters",
-                   command=self.apply_params).pack(fill=tk.X, pady=(8, 0))
+        if params:
+            ttk.Button(self.inspector_body, text="Apply parameters",
+                       command=self.apply_params).pack(fill=tk.X, pady=(8, 0))
         self.after_idle(lambda: self.settings_canvas.yview_moveto(0))
         self.redraw()
 
     def _build_output_settings(self) -> None:
         export = ttk.LabelFrame(self.inspector_body, text="Export stitched heightmap", padding=10)
         export.pack(fill=tk.X)
-        ttk.Label(export, text="Connect a generator to the Output block").grid(
+        ttk.Label(export, text="Connect height and optionally a ridge map.").grid(
             row=0, column=0, columnspan=3, sticky="w")
         fields = [
             ("resolution", "Chunk resolution"), ("chunks_x", "Chunks X"),
@@ -766,6 +835,7 @@ class Editor(tk.Tk):
         self.graph["nodes"] = [n for n in self.graph["nodes"] if n["id"] != node_id]
         for node in self.graph["nodes"]:
             node["inputs"] = {p: s for p, s in node.get("inputs", {}).items() if s != node_id}
+            node["ports"] = {p: s for p, s in node.get("ports", {}).items() if p in node["inputs"]}
         self.select(self.graph["output"])
         self.status.set(f"Deleted {node_id}")
         self.schedule_previews()
@@ -791,6 +861,7 @@ class Editor(tk.Tk):
         self._load_export_settings()
         self.select(self.graph["output"])
         self.status.set("Loaded example graph")
+        self.fit_graph()
         self.schedule_previews()
 
     def open_graph(self) -> None:
@@ -806,6 +877,7 @@ class Editor(tk.Tk):
             self._load_export_settings()
             self.select(graph["output"])
             self.status.set(f"Opened {path}")
+            self.fit_graph()
             self.schedule_previews()
         except (OSError, ValueError, KeyError) as error:
             messagebox.showerror("Could not open graph", str(error))

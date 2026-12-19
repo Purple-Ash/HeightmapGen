@@ -1,0 +1,530 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 60,
+      "y": 90,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {}
+    },
+    {
+      "id": "coords",
+      "type": "coordinates",
+      "x": 50,
+      "y": 400,
+      "inputs": {},
+      "params": {
+        "scale": 0.025,
+        "z": 0.0
+      }
+    },
+    {
+      "id": "surface",
+      "type": "surface",
+      "x": 380,
+      "y": 50,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "scale": 0.025,
+        "johansen_precision": true
+      }
+    },
+    {
+      "id": "fade",
+      "type": "altitude_fade",
+      "x": 710,
+      "y": 400,
+      "inputs": {
+        "height": "surface"
+      },
+      "params": {
+        "valley_altitude": 0.2,
+        "peak_altitude": 0.8
+      }
+    },
+    {
+      "id": "start",
+      "type": "erosion_start",
+      "x": 1040,
+      "y": 50,
+      "inputs": {
+        "slope_x": "surface",
+        "slope_y": "surface",
+        "fade": "fade"
+      },
+      "params": {
+        "erosion_scale": 0.15,
+        "strength": 0.22,
+        "cell_scale": 0.7,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "input_rounding": 0.1,
+        "input_onset": 1.25,
+        "ridge_input_onset": 2.8,
+        "assumed_slope": 0.7,
+        "assumed_slope_mix": 1.0
+      },
+      "ports": {
+        "slope_x": "slope_x",
+        "slope_y": "slope_y"
+      }
+    },
+    {
+      "id": "wave_0",
+      "type": "phacelle",
+      "x": 1370,
+      "y": 627,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "slope_x": "start",
+        "slope_y": "start",
+        "frequency": "start"
+      },
+      "params": {
+        "seed": 1122,
+        "cell_scale": 0.7,
+        "normalization": 0.5
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "frequency": "frequency"
+      }
+    },
+    {
+      "id": "step_0",
+      "type": "erosion_step",
+      "x": 1584,
+      "y": 50,
+      "inputs": {
+        "delta": "start",
+        "magnitude": "start",
+        "slope_x": "start",
+        "slope_y": "start",
+        "mask": "start",
+        "ridge_mask": "start",
+        "target": "start",
+        "fade": "start",
+        "strength": "start",
+        "frequency": "start",
+        "rounding": "start",
+        "cosine": "wave_0",
+        "sine": "wave_0",
+        "side_x": "wave_0",
+        "side_y": "wave_0"
+      },
+      "params": {
+        "gully_weight": 0.5,
+        "detail": 1.5,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "gully_onset": 1.25,
+        "ridge_gully_onset": 1.5,
+        "gain": 0.5,
+        "lacunarity": 2.0,
+        "octave_rounding": 2.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "mask": "mask",
+        "ridge_mask": "ridge_mask",
+        "target": "target",
+        "fade": "fade",
+        "strength": "strength",
+        "frequency": "frequency",
+        "rounding": "rounding",
+        "cosine": "cosine",
+        "sine": "sine",
+        "side_x": "side_x",
+        "side_y": "side_y"
+      }
+    },
+    {
+      "id": "wave_1",
+      "type": "phacelle",
+      "x": 1914,
+      "y": 627,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "slope_x": "step_0",
+        "slope_y": "step_0",
+        "frequency": "step_0"
+      },
+      "params": {
+        "seed": 1122,
+        "cell_scale": 0.7,
+        "normalization": 0.5
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "frequency": "frequency"
+      }
+    },
+    {
+      "id": "step_1",
+      "type": "erosion_step",
+      "x": 2129,
+      "y": 50,
+      "inputs": {
+        "delta": "step_0",
+        "magnitude": "step_0",
+        "slope_x": "step_0",
+        "slope_y": "step_0",
+        "mask": "step_0",
+        "ridge_mask": "step_0",
+        "target": "step_0",
+        "fade": "step_0",
+        "strength": "step_0",
+        "frequency": "step_0",
+        "rounding": "step_0",
+        "cosine": "wave_1",
+        "sine": "wave_1",
+        "side_x": "wave_1",
+        "side_y": "wave_1"
+      },
+      "params": {
+        "gully_weight": 0.5,
+        "detail": 1.5,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "gully_onset": 1.25,
+        "ridge_gully_onset": 1.5,
+        "gain": 0.5,
+        "lacunarity": 2.0,
+        "octave_rounding": 2.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "mask": "mask",
+        "ridge_mask": "ridge_mask",
+        "target": "target",
+        "fade": "fade",
+        "strength": "strength",
+        "frequency": "frequency",
+        "rounding": "rounding",
+        "cosine": "cosine",
+        "sine": "sine",
+        "side_x": "side_x",
+        "side_y": "side_y"
+      }
+    },
+    {
+      "id": "wave_2",
+      "type": "phacelle",
+      "x": 2459,
+      "y": 627,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "slope_x": "step_1",
+        "slope_y": "step_1",
+        "frequency": "step_1"
+      },
+      "params": {
+        "seed": 1122,
+        "cell_scale": 0.7,
+        "normalization": 0.5
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "frequency": "frequency"
+      }
+    },
+    {
+      "id": "step_2",
+      "type": "erosion_step",
+      "x": 2673,
+      "y": 50,
+      "inputs": {
+        "delta": "step_1",
+        "magnitude": "step_1",
+        "slope_x": "step_1",
+        "slope_y": "step_1",
+        "mask": "step_1",
+        "ridge_mask": "step_1",
+        "target": "step_1",
+        "fade": "step_1",
+        "strength": "step_1",
+        "frequency": "step_1",
+        "rounding": "step_1",
+        "cosine": "wave_2",
+        "sine": "wave_2",
+        "side_x": "wave_2",
+        "side_y": "wave_2"
+      },
+      "params": {
+        "gully_weight": 0.5,
+        "detail": 1.5,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "gully_onset": 1.25,
+        "ridge_gully_onset": 1.5,
+        "gain": 0.5,
+        "lacunarity": 2.0,
+        "octave_rounding": 2.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "mask": "mask",
+        "ridge_mask": "ridge_mask",
+        "target": "target",
+        "fade": "fade",
+        "strength": "strength",
+        "frequency": "frequency",
+        "rounding": "rounding",
+        "cosine": "cosine",
+        "sine": "sine",
+        "side_x": "side_x",
+        "side_y": "side_y"
+      }
+    },
+    {
+      "id": "wave_3",
+      "type": "phacelle",
+      "x": 3003,
+      "y": 627,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "slope_x": "step_2",
+        "slope_y": "step_2",
+        "frequency": "step_2"
+      },
+      "params": {
+        "seed": 1122,
+        "cell_scale": 0.7,
+        "normalization": 0.5
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "frequency": "frequency"
+      }
+    },
+    {
+      "id": "step_3",
+      "type": "erosion_step",
+      "x": 3218,
+      "y": 50,
+      "inputs": {
+        "delta": "step_2",
+        "magnitude": "step_2",
+        "slope_x": "step_2",
+        "slope_y": "step_2",
+        "mask": "step_2",
+        "ridge_mask": "step_2",
+        "target": "step_2",
+        "fade": "step_2",
+        "strength": "step_2",
+        "frequency": "step_2",
+        "rounding": "step_2",
+        "cosine": "wave_3",
+        "sine": "wave_3",
+        "side_x": "wave_3",
+        "side_y": "wave_3"
+      },
+      "params": {
+        "gully_weight": 0.5,
+        "detail": 1.5,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "gully_onset": 1.25,
+        "ridge_gully_onset": 1.5,
+        "gain": 0.5,
+        "lacunarity": 2.0,
+        "octave_rounding": 2.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "mask": "mask",
+        "ridge_mask": "ridge_mask",
+        "target": "target",
+        "fade": "fade",
+        "strength": "strength",
+        "frequency": "frequency",
+        "rounding": "rounding",
+        "cosine": "cosine",
+        "sine": "sine",
+        "side_x": "side_x",
+        "side_y": "side_y"
+      }
+    },
+    {
+      "id": "wave_4",
+      "type": "phacelle",
+      "x": 3548,
+      "y": 627,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "slope_x": "step_3",
+        "slope_y": "step_3",
+        "frequency": "step_3"
+      },
+      "params": {
+        "seed": 1122,
+        "cell_scale": 0.7,
+        "normalization": 0.5
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "frequency": "frequency"
+      }
+    },
+    {
+      "id": "step_4",
+      "type": "erosion_step",
+      "x": 3762,
+      "y": 50,
+      "inputs": {
+        "delta": "step_3",
+        "magnitude": "step_3",
+        "slope_x": "step_3",
+        "slope_y": "step_3",
+        "mask": "step_3",
+        "ridge_mask": "step_3",
+        "target": "step_3",
+        "fade": "step_3",
+        "strength": "step_3",
+        "frequency": "step_3",
+        "rounding": "step_3",
+        "cosine": "wave_4",
+        "sine": "wave_4",
+        "side_x": "wave_4",
+        "side_y": "wave_4"
+      },
+      "params": {
+        "gully_weight": 0.5,
+        "detail": 1.5,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "gully_onset": 1.25,
+        "ridge_gully_onset": 1.5,
+        "gain": 0.5,
+        "lacunarity": 2.0,
+        "octave_rounding": 2.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "mask": "mask",
+        "ridge_mask": "ridge_mask",
+        "target": "target",
+        "fade": "fade",
+        "strength": "strength",
+        "frequency": "frequency",
+        "rounding": "rounding",
+        "cosine": "cosine",
+        "sine": "sine",
+        "side_x": "side_x",
+        "side_y": "side_y"
+      }
+    },
+    {
+      "id": "finish",
+      "type": "erosion_end",
+      "x": 4092,
+      "y": 50,
+      "inputs": {
+        "delta": "step_4",
+        "magnitude": "step_4",
+        "target": "step_4",
+        "ridge_mask": "step_4",
+        "initial_fade": "fade"
+      },
+      "params": {
+        "height_offset": 0.0,
+        "height_offset_fade": 0.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "target": "target",
+        "ridge_mask": "ridge_mask"
+      }
+    },
+    {
+      "id": "rebuilt",
+      "type": "compose",
+      "x": 4422,
+      "y": 400,
+      "inputs": {
+        "base": "surface",
+        "delta": "finish",
+        "ridge": "finish"
+      },
+      "params": {
+        "amplitude": 1.0
+      },
+      "ports": {
+        "ridge": "ridge"
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 4752,
+      "y": 400,
+      "inputs": {
+        "source": "rebuilt",
+        "ridge": "rebuilt"
+      },
+      "params": {},
+      "ports": {
+        "source": "height",
+        "ridge": "ridge"
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

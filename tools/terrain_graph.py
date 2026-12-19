@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
+from terrain_components import COMPONENTS, OPTIONAL, sockets
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,7 @@ BUILD_DLL = ROOT / "HeightmapGenerator" / "build" / "Release" / "HeightmapGen.dl
 
 
 SPECS: dict[str, dict[str, Any]] = {
-    "output": {"title": "Output", "inputs": ["source"], "params": {}},
+    "output": {"title": "Output", "inputs": ["source", "ridge"], "params": {}},
     "world_x": {"title": "World X", "inputs": [], "params": {
         "scale": 1.0, "amplitude": 1.0}},
     "world_y": {"title": "World Y", "inputs": [], "params": {
@@ -73,6 +74,16 @@ REQUIRED = {
     "combine": ("first", "second"),
     "subtract": ("first", "second"), "multiply": ("first", "second"),
 }
+
+
+SPECS.update(COMPONENTS)
+for kind, spec in COMPONENTS.items():
+    REQUIRED[kind] = tuple(k for k in spec["inputs"] if k not in OPTIONAL.get(kind, set()))
+
+
+class ComponentSettings(C.Structure):
+    _fields_ = [("operation", C.c_int32), ("inputs", C.c_void_p * 16),
+                ("ports", C.c_int32 * 16), ("parameters", C.c_float * 24)]
 
 
 class CommonSettings(C.Structure):
@@ -198,6 +209,17 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if not isinstance(node.get("params", {}), dict) or not isinstance(node.get("inputs", {}), dict):
             raise ValueError(f"Invalid parameters or connections for {node_id}")
         by_id[node_id] = node
+    for node in nodes:
+        pins = node.get("ports", {})
+        links = node.get("inputs", {})
+        if not isinstance(pins, dict) or pins.keys() - links.keys():
+            raise ValueError(f"Invalid output sockets on {node['id']}")
+        for port, source in links.items():
+            if source not in by_id or port not in SPECS[node["type"]]["inputs"]:
+                raise ValueError(f"Invalid connection to {node['id']}.{port}")
+            names = sockets(by_id[source]["type"])
+            if not names or (port in pins and pins[port] not in names):
+                raise ValueError(f"Invalid socket on {source} feeding {node['id']}.{port}")
     output = graph.get("output")
     if output not in by_id:
         raise ValueError("Select a valid output node")
@@ -213,6 +235,8 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
         node = by_id[node_id]
         inputs = node.get("inputs", {})
         allowed = set(SPECS[node["type"]]["inputs"])
+        if node["type"] == "compose" and not ("base" in inputs or "delta" in inputs):
+            raise ValueError("Composition needs input base or delta")
         for port in REQUIRED.get(node["type"], ()):
             if port not in inputs:
                 raise ValueError(f"{node_id} needs input '{port}'")
@@ -238,6 +262,23 @@ class NativeGraph:
         self.resolution = resolution
         self.ridge = ridge
         self.handles: dict[str, int] = {}
+        self._selected: dict[tuple[str, str], int] = {}
+        # A ridge may drive height even when the final export is height-only.
+        # Ignore disconnected branches and disabled export layers.
+        self._ridge_sources = set()
+        pending, seen = [graph["output"]], set()
+        while pending:
+            key = pending.pop()
+            if key in seen:
+                continue
+            seen.add(key)
+            node = self.nodes[key]
+            for port, source in node.get("inputs", {}).items():
+                if node["type"] == "output" and port == "ridge" and not ridge:
+                    continue
+                if node.get("ports", {}).get(port) == "ridge":
+                    self._ridge_sources.add(source)
+                pending.append(source)
         self._dll_dir = None
         dll_path = Path(dll_path).resolve()
         if not dll_path.is_file():
@@ -285,6 +326,7 @@ class NativeGraph:
             fn.argtypes = [C.c_void_p, CommonSettings, structure]
             fn.restype = C.c_void_p
         for name, structure in (
+            ("createTerrainComponent", ComponentSettings),
             ("createMusgraveGenerator", MusgraveSettings),
             ("createConstantGenerator", ConstantSettings),
             ("createSubtractGenerator", SubtractSettings),
@@ -294,6 +336,22 @@ class NativeGraph:
             if fn is not None:
                 fn.argtypes = [C.c_void_p, CommonSettings, structure]
                 fn.restype = C.c_void_p
+
+    def _component(self, kind, common, edges, params):
+        factory = getattr(self.dll, "createTerrainComponent", None)
+        if factory is None:
+            raise ValueError("Terrain components require a rebuilt HeightmapGen DLL")
+        spec = COMPONENTS[kind]
+        args = ComponentSettings(spec["op"])
+        for i, (handle, index) in enumerate(edges):
+            args.inputs[i], args.ports[i] = handle, index
+        keys = [k for k in spec["params"] if k not in ("seed", "scale", "amplitude")]
+        for i, key in enumerate(keys):
+            args.parameters[i] = float(params[key])
+        handle = factory(self.ctx, common, args)
+        if not handle:
+            raise ValueError(f"Invalid settings or sockets for {spec['title']}")
+        return handle
 
     def _build(self, node_id: str) -> int:
         if node_id in self.handles:
@@ -306,14 +364,41 @@ class NativeGraph:
                 raise ValueError(f"{node_id}.{key} must be finite")
         links = node.get("inputs", {})
 
+        pins = node.get("ports", {})
+
+        def edge(port):
+            if port not in links:
+                return None, 0
+            source = links[port]
+            names = sockets(self.nodes[source]["type"])
+            return self._build(source), names.index(pins.get(port, names[0]))
+
         def src(port: str) -> int | None:
-            return self._build(links[port]) if port in links else None
+            handle, index = edge(port)
+            if not index:
+                return handle
+            key = (links[port], pins[port])
+            if key not in self._selected:
+                scalar = CommonSettings(0, 1, 1, self.resolution, False, 0)
+                self._selected[key] = self._component("channel", scalar, [(handle, index)], {})
+            return self._selected[key]
 
         common = CommonSettings(int(p.get("seed", 0)), float(p.get("scale", 1.0)),
                                 float(p.get("amplitude", 1.0)), self.resolution,
-                                False, 1 if self.ridge else 0)
-        if kind == "output":
-            handle = src("source")
+                                False, int(self.ridge or node_id in self._ridge_sources))
+        if kind in COMPONENTS or kind == "output":
+            if kind == "output":
+                if "ridge" in links and self.ridge:
+                    handle = self._component("pack", common, [edge("source"), edge("ridge")], {})
+                elif "source" in pins:
+                    handle = self._component("channel", common, [edge("source")], {})
+                else:
+                    handle = src("source")  # version 1 links carry optional layers
+            else:
+                edges = [edge(port) for port in SPECS[kind]["inputs"]]
+                if kind == "surface" and edges[0][1]:
+                    edges[0] = (src("source"), 0)
+                handle = self._component(kind, common, edges, p)
             self.handles[node_id] = handle
             return handle
         if kind in ("legacy_perlin", "legacy_brownian", "voronoi", "white_noise"):
@@ -423,6 +508,7 @@ class NativeGraph:
 
 
 def render_node_preview(graph: dict[str, Any], node_id: str, *,
+                        channel: str | None = None, signed: bool = False,
                         dll: Path | None = None, resolution: int = 49,
                         start_x: int = 0, start_y: int = 0) -> Image.Image:
     """Render two by two chunks from any node; display up to three channels.
@@ -431,6 +517,21 @@ def render_node_preview(graph: dict[str, Any], node_id: str, *,
     original values and format.
     """
     preview_graph = {**graph, "output": node_id}
+    kind = next(n["type"] for n in graph["nodes"] if n["id"] == node_id)
+    pins = sockets(kind)
+    # Preview the first two scalar sockets together using the native two-layer
+    # buffer. A third socket can be read separately without changing export.
+    if channel or (kind in COMPONENTS and len(pins) >= 2):
+        preview_id = "_preview"
+        used = {n["id"] for n in graph["nodes"]}
+        while preview_id in used:
+            preview_id += "_"
+        preview_graph["output"] = preview_id
+        preview = (dict(id=preview_id, type="channel", inputs={"source": node_id},
+                        ports={"source": channel}) if channel else
+                   dict(id=preview_id, type="pack", inputs={"height": node_id, "ridge": node_id},
+                        ports={"height": pins[0], "ridge": pins[1]}))
+        preview_graph["nodes"] = graph["nodes"] + [preview]
     dll_path = dll or (BUILD_DLL if BUILD_DLL.is_file() else DEFAULT_DLL)
     width = 2 * resolution - 1
     channels: list[list[float]] = []
@@ -446,16 +547,23 @@ def render_node_preview(graph: dict[str, Any], node_id: str, *,
                         dst_y = cy * (resolution - 1) + py
                         source = (px * resolution + py) * native.stride
                         destination = dst_y * width + dst_x
-                        for channel in range(shown):
-                            channels[channel][destination] = float(chunk[source + channel])
+                        for index in range(shown):
+                            channels[index][destination] = float(chunk[source + index])
 
     byte_channels = []
     for values in channels:
         finite = [value for value in values if math.isfinite(value)]
         lo, hi = (min(finite), max(finite)) if finite else (0.0, 0.0)
+        if signed:
+            extent = max(abs(lo), abs(hi)) or 1.0
+            lo, hi = -extent, extent
         scale = 255.0 / (hi - lo) if hi > lo else 0.0
         byte_channels.append([max(0, min(255, round((value - lo) * scale)))
                               if math.isfinite(value) else 0 for value in values])
+    if not channel and len(pins) >= 3 and len(byte_channels) == 2:
+        blue = render_node_preview(graph, node_id, channel=pins[2], signed=signed,
+                                   dll=dll_path, resolution=resolution, start_x=start_x, start_y=start_y)
+        byte_channels.append(blue.tobytes())
     if len(byte_channels) == 1:
         image = Image.new("L", (width, width))
         image.putdata(byte_channels[0])

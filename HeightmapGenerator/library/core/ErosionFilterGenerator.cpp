@@ -7,7 +7,7 @@
 // See https://mozilla.org/MPL/2.0/.
 
 #include "Generators.h"
-#include "WorldNoise.h"
+#include "ErosionKernel.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -17,147 +17,10 @@
 
 namespace {
 
-constexpr double pi = 3.1415926535897932384626433832795;
-constexpr double tau = 2.0 * pi;
-constexpr double epsilon = 1e-10;
-
-struct Vec2d {
-	double x = 0.0;
-	double y = 0.0;
-	Vec2d operator+(Vec2d b) const { return {x + b.x, y + b.y}; }
-	Vec2d operator-(Vec2d b) const { return {x - b.x, y - b.y}; }
-	Vec2d operator*(double s) const { return {x * s, y * s}; }
-	Vec2d& operator+=(Vec2d b) { x += b.x; y += b.y; return *this; }
-};
-
-struct PhacelleSample {
-	double cosine;
-	double sine;
-	Vec2d side;
-};
-
-struct FilterSample {
-	double heightDelta;
-	double ridgeMap;
-	double magnitude;
-};
-
-double clamp01(double x) { return std::clamp(x, 0.0, 1.0); }
-double lerp(double a, double b, double t) { return a + (b - a) * t; }
-double length(Vec2d v) { return std::sqrt(v.x * v.x + v.y * v.y); }
-double dot(Vec2d a, Vec2d b) { return a.x * b.x + a.y * b.y; }
-
-double easeOut(double t) {
-	const double v = 1.0 - clamp01(t);
-	return 1.0 - v * v;
-}
-
-double smoothStart(double t, double smoothing) {
-	if (smoothing <= 0.0) return t;
-	if (t >= smoothing) return t - 0.5 * smoothing;
-	return 0.5 * t * t / smoothing;
-}
-
-double powInv(double t, double power) {
-	return 1.0 - std::pow(1.0 - clamp01(t), power);
-}
-
-Vec2d cellOffset(int64_t x, int64_t y, uint64_t seed) {
-	const uint64_t h = worldNoise::cellHash(x, y, seed);
-	const uint64_t hx = worldNoise::mix(h);
-	const uint64_t hy = worldNoise::mix(h ^ 0xd1b54a32d192ed03ULL);
-	return {worldNoise::unit(hx) - 0.5, worldNoise::unit(hy) - 0.5};
-}
-
-PhacelleSample phacelleNoise(Vec2d p, Vec2d direction, double cellScale,
-	double normalization, uint64_t seed) {
-	const Vec2d side{-direction.y * cellScale * tau, direction.x * cellScale * tau};
-	const double cellX = std::floor(p.x);
-	const double cellY = std::floor(p.y);
-	const Vec2d fraction{p.x - cellX, p.y - cellY};
-	Vec2d phase{};
-	double weightSum = 0.0;
-
-	// Each cell has a stable world-coordinate pivot. The compactly supported
-	// 4x4 blend avoids grid seams while allowing local stripe direction changes.
-	for (int i = -1; i <= 2; ++i) {
-		for (int j = -1; j <= 2; ++j) {
-			const Vec2d random = cellOffset(int64_t(cellX) + i, int64_t(cellY) + j, seed);
-			const Vec2d fromCell = fraction - Vec2d{double(i) + random.x, double(j) + random.y};
-			const double distanceSquared = dot(fromCell, fromCell);
-			// exp(-2*d²) - 0.01111 is zero beyond this radius.
-			if (distanceSquared >= 2.249954837665299) continue;
-			const double weight = std::exp(-2.0 * distanceSquared) - 0.01111;
-			const double angle = dot(fromCell, side) + tau * 0.25;
-			phase.x += std::cos(angle) * weight;
-			phase.y += std::sin(angle) * weight;
-			weightSum += weight;
-		}
-	}
-
-	if (weightSum <= epsilon) return {0.0, 0.0, side};
-	phase = phase * (1.0 / weightSum);
-	const double magnitude = std::max({length(phase), 1.0 - normalization, epsilon});
-	return {phase.x / magnitude, phase.y / magnitude, side};
-}
-
-FilterSample erosionFilter(Vec2d p, Vec2d inputSlope, double fadeTarget,
-	const ErosionFilterSettings& cfg, uint64_t seed) {
-	double strength = double(cfg.strength) * cfg.erosionScale;
-	double frequency = 1.0 / (double(cfg.erosionScale) * cfg.cellScale);
-	double roundingMultiplier = 1.0;
-	double magnitude = 0.0;
-	double heightDelta = 0.0;
-	fadeTarget = std::clamp(fadeTarget, -1.0, 1.0);
-
-	const double slopeLength = std::max(length(inputSlope), epsilon);
-	const double inputRounding = lerp(cfg.creaseRounding, cfg.ridgeRounding,
-		clamp01(fadeTarget + 0.5)) * cfg.inputRounding;
-	double mask = easeOut(smoothStart(slopeLength * cfg.inputOnset,
-		inputRounding * cfg.inputOnset));
-	double ridgeMask = easeOut(slopeLength * cfg.ridgeInputOnset);
-	double ridgeTarget = fadeTarget;
-
-	const Vec2d assumed = inputSlope * (double(cfg.assumedSlope) / slopeLength);
-	Vec2d gullySlope = inputSlope * (1.0 - cfg.assumedSlopeMix)
-		+ assumed * cfg.assumedSlopeMix;
-
-	for (int octave = 0; octave < cfg.octaves; ++octave) {
-		const double directionLength = length(gullySlope);
-		const Vec2d direction = directionLength > epsilon
-			? gullySlope * (1.0 / directionLength) : Vec2d{};
-		PhacelleSample phacelle = phacelleNoise(p * frequency, direction,
-			cfg.cellScale, cfg.normalization, seed);
-		phacelle.side = phacelle.side * -frequency;
-
-		const double sloping = std::abs(phacelle.sine);
-		const double slopeSign = (phacelle.sine > 0.0) - (phacelle.sine < 0.0);
-		gullySlope += phacelle.side * (slopeSign * strength * cfg.gullyWeight);
-
-		const double fadedGully = lerp(fadeTarget, phacelle.cosine * cfg.gullyWeight, mask);
-		heightDelta += fadedGully * strength;
-		magnitude += strength;
-		fadeTarget = fadedGully;
-
-		const double octaveRounding = lerp(cfg.creaseRounding, cfg.ridgeRounding,
-			clamp01(phacelle.cosine + 0.5)) * roundingMultiplier;
-		const double newMask = easeOut(smoothStart(sloping * cfg.gullyOnset,
-			octaveRounding * cfg.gullyOnset));
-		mask = powInv(mask, cfg.detail) * newMask;
-
-		ridgeTarget = lerp(ridgeTarget, phacelle.cosine, ridgeMask);
-		ridgeMask *= easeOut(sloping * cfg.ridgeGullyOnset);
-
-		strength *= cfg.gain;
-		frequency *= cfg.lacunarity;
-		roundingMultiplier *= cfg.octaveRounding;
-	}
-
-	return {heightDelta, ridgeTarget * (1.0 - ridgeMask), magnitude};
-}
+using namespace erosion;
 
 void outputSample(int64_t x, int64_t y, double height, double slopeX, double slopeY,
-	const CommonSettings& common, const ErosionFilterSettings& cfg, float* output) {
+	const CommonSettings& common, const ErosionFilterSettings& cfg, float* output, double* extra = nullptr) {
 	const Vec2d p{double(x) * common.scale, double(y) * common.scale};
 	const double fade = std::clamp(
 		2.0 * (height - cfg.valleyAltitude) / (cfg.peakAltitude - cfg.valleyAltitude) - 1.0,
@@ -168,6 +31,7 @@ void outputSample(int64_t x, int64_t y, double height, double slopeX, double slo
 		return;
 	}
 	const double offset = lerp(cfg.heightOffset, -fade, cfg.heightOffsetFade) * result.magnitude;
+	if (extra) extra[0] = (result.heightDelta + offset) * common.amplitude;
 	output[0] = float((height + result.heightDelta + offset) * common.amplitude);
 	if (common.requestedLayers & HG_LAYER_RIDGE_MAP) output[1] = float(result.ridgeMap);
 }
@@ -221,6 +85,10 @@ float ErosionFilterGeneratorImpl::getHeight(Vec2Int pos) {
 }
 
 void ErosionFilterGeneratorImpl::samplePointData(Vec2Int pos, float* output) {
+	evaluate(pos, output, nullptr);
+}
+
+void ErosionFilterGeneratorImpl::evaluate(Vec2Int pos, float* output, double* extra) {
 	const double baseAmplitude = baseGenerator->getSettings().amplitude;
 	const double inverseSlopeScale = 1.0 / (2.0 * baseAmplitude * settings.scale);
 	const double height = baseGenerator->getPoint(pos, true) / baseAmplitude;
@@ -230,7 +98,7 @@ void ErosionFilterGeneratorImpl::samplePointData(Vec2Int pos, float* output) {
 	const double slopeY = (baseGenerator->getPoint({pos.x, clampedCoordinate(int64_t(pos.y) + 1)}, true)
 		- baseGenerator->getPoint({pos.x, clampedCoordinate(int64_t(pos.y) - 1)}, true))
 		* inverseSlopeScale;
-	outputSample(pos.x, pos.y, height, slopeX, slopeY, settings, erosionSettings, output);
+	outputSample(pos.x, pos.y, height, slopeX, slopeY, settings, erosionSettings, output, extra);
 }
 
 void ErosionFilterGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buffer) {

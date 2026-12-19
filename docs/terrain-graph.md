@@ -49,8 +49,42 @@ the first three channels. Each channel is scaled independently for display;
 this scaling does not change generator values or exported data. A disconnected
 block shows a connection hint in place of its preview.
 
-Each graph edge references a generator. Scalar inputs read its height field;
-Output and Domain Warp can also preserve optional extra layers. World coordinates are implicit;
+## Modular graphs and output sockets
+
+The [reconstruction guide and comparisons](reconstructions/README.md) include
+the original blocks, editable graphs and error maps for all three techniques.
+Use **Fit graph** for an overview and zoom in to read the socket labels. The
+**Add** menu groups the new components with the original blocks by purpose.
+Choose a specific socket in **Preview** to isolate it in grayscale. **Signed**
+centers zero at mid-gray. Neither control changes the wires or exported values.
+
+Each wire carries one scalar per sample. **Height** on each of the three
+generators gives the complete terrain. **Ridge** is a separate visualization
+field. **Delta** on Grenier and Johansen gives the signed change in output
+units, including any height offset. Grenier also exposes **phase** in radians.
+Musgrave generates a surface directly and has no separate base to subtract.
+
+Connect any scalar to **Output → height** and optionally another to **ridge**.
+The rotating mesh uses height. With the ridge connection and export option
+enabled, the native buffer contains interleaved pairs `[height, ridge]`.
+Otherwise the stride is one. A ridge can still be used internally as a mask
+or as height when the exported ridge layer is disabled.
+
+Version 1 saves use `inputs` to identify source blocks. An optional parallel
+`ports` map selects their output sockets by name. For example, the following
+Output block displays only erosion and takes the ridge from a different node.
+
+```json
+{
+  "id": "output", "type": "output", "x": 900, "y": 120,
+  "inputs": {"source": "erosion", "ridge": "mountains"},
+  "ports": {"source": "delta", "ridge": "ridge"}
+}
+```
+
+An unspecified socket uses the first output. Older Output connections without
+an explicit socket still pass through the generator's optional layers.
+Domain Warp can also preserve extra layers. World coordinates are implicit and
 the noise generators sample them directly. Optional World X and World Y blocks
 expose either coordinate as a scalar field for graph wiring. The domain warp evaluates its source
 at `(x + strengthX * warpX(x,y), y + strengthY * warpY(x,y))` using bilinear
@@ -66,6 +100,14 @@ mask is a float field in `[0, 1]`. Graphs are directed and cycle-free.
 The editor also exposes the existing Perlin, Brownian, Voronoi, and white-noise
 sources. The legacy Perlin and Brownian implementations currently ignore their
 seed setting, so use **Seeded noise** when the seed must change the pattern.
+
+The native `createTerrainComponent` factory uses the input, output and
+parameter order in [terrain_components.py](../tools/terrain_components.py).
+Seed, scale and amplitude use `CommonSettings`. A component graph evaluates
+shared nodes once per sample in dependency order. Intermediate values use
+double precision to preserve derivatives and octave feedback. Terrain buffers
+remain float32. Each chunk has its own scratch space and can reuse three
+columns of a scalar base when computing central differences at chunk edges.
 
 ## Musgrave ridges
 

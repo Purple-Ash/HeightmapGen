@@ -178,6 +178,21 @@ struct BlenderSettings
 	Generator baseGeneratorImpl = nullptr;
 };
 
+// Terrain component sockets are scalar. Input, output and parameter order
+// follow tools/terrain_components.py. The first output is the primary field.
+enum class TerrainOp : int32_t {
+	Select, Pack, Absolute, Clamp, Power, Sum, Product, Difference, Smoothstep,
+	Coordinates, VectorNoise, Displace, Perlin3, RidgeProfile, RidgeOctave,
+	Surface, Direction, Gabor, Profile, EnhancedSlope, Crest, Detail, Compose,
+	Fade, ErosionStart, Phacelle, ErosionStep, ErosionStack, ErosionEnd, Normalize
+};
+struct TerrainComponentSettings {
+	TerrainOp operation{};
+	Generator inputs[16]{};
+	int32_t ports[16]{};
+	float parameters[24]{};
+};
+
 struct GeneratorRequirements {
 	int32_t resolution = 0;
 };
@@ -188,6 +203,7 @@ extern "C" {
 	HG_API Context createContext(int32_t workerCount);
 	HG_API void destroyContext(Context ctx);
 
+	HG_API Generator createTerrainComponent(Context ctx, CommonSettings commonSettings, TerrainComponentSettings component);
 	HG_API Generator createCoordinateGenerator(Context ctx, CommonSettings commonSettings);
 	HG_API Generator createWhiteNoiseGenerator(Context ctx, CommonSettings commonSettings);
 	HG_API Generator createVoronoiGenerator(Context ctx, CommonSettings commonSettings);

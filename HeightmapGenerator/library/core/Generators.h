@@ -1,5 +1,6 @@
 #pragma once
 #include "HeightmapGenAPI.h"
+#include "ClassicNoise.h"
 #include "HeightmapGenContext.h"
 #include "onnxruntime_cxx_api.h"
 #include <array>
@@ -125,6 +126,7 @@ class ErosionFilterGeneratorImpl : public GeneratorImpl {
 	uint32_t getOutputLayerMask() const override;
 
 public:
+	void evaluate(Vec2Int pos, float* buffer, double* extra);
 	ErosionFilterGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings,
 		const ErosionFilterSettings& erosionSettings);
 };
@@ -146,13 +148,11 @@ public:
 };
 
 class MusgraveGeneratorImpl : public GeneratorImpl {
-	struct Point { double x, y, z; };
+	using Point = ClassicNoise::Point;
 	MusgraveSettings model;
+	ClassicNoise basis;
 	std::shared_ptr<GeneratorImpl> warpX, warpY;
 	std::array<double, 16> spectrum{};
-	std::array<uint8_t, 256> permutation{};
-	std::array<Point, 256> gradients{};
-	double noise(Point point) const;
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
 	uint32_t getOutputLayerMask() const override;
@@ -230,6 +230,7 @@ class GrenierGeneratorImpl : public GeneratorImpl {
 	void samplePointData(Vec2Int pos, float* buffer) override;
 	uint32_t getOutputLayerMask() const override;
 public:
+	void evaluate(Vec2Int pos, float* buffer, double* extra);
 	GrenierGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
 		const GrenierSettings& grenier);
 };

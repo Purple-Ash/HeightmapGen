@@ -1,0 +1,353 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 60,
+      "y": 90,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {}
+    },
+    {
+      "id": "original",
+      "type": "grenier",
+      "x": 380,
+      "y": 2325,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "seed": 936,
+        "scale": 0.025,
+        "amplitude": 1.0,
+        "frequency": 6.0,
+        "ravine_amplitude": 0.12,
+        "second_frequency_ratio": 3.0,
+        "second_amplitude_ratio": 0.3,
+        "rounding": 0.1,
+        "crest_amplitude": 0.0,
+        "crest_octaves": 4,
+        "second_level": true,
+        "radial_attenuation": true
+      }
+    },
+    {
+      "id": "coords",
+      "type": "coordinates",
+      "x": 50,
+      "y": 400,
+      "inputs": {},
+      "params": {
+        "scale": 0.025,
+        "z": 0.0
+      }
+    },
+    {
+      "id": "surface",
+      "type": "surface",
+      "x": 380,
+      "y": 50,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "scale": 0.025,
+        "johansen_precision": false
+      }
+    },
+    {
+      "id": "amount",
+      "type": "constant",
+      "x": 380,
+      "y": 750,
+      "inputs": {},
+      "params": {
+        "value": 0.12
+      }
+    },
+    {
+      "id": "direction_1",
+      "type": "direction",
+      "x": 710,
+      "y": 50,
+      "inputs": {
+        "x": "surface",
+        "y": "surface"
+      },
+      "params": {},
+      "ports": {
+        "x": "slope_x",
+        "y": "slope_y"
+      }
+    },
+    {
+      "id": "field_1",
+      "type": "gabor",
+      "x": 1040,
+      "y": 50,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "dir_x": "direction_1",
+        "dir_y": "direction_1"
+      },
+      "params": {
+        "seed": 936,
+        "frequency": 6.0,
+        "second": false,
+        "ratio": 3.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "dir_x": "x",
+        "dir_y": "y"
+      }
+    },
+    {
+      "id": "profile_1",
+      "type": "profile",
+      "x": 1370,
+      "y": 50,
+      "inputs": {
+        "real": "field_1",
+        "imag": "field_1",
+        "real_dx": "field_1",
+        "real_dy": "field_1",
+        "imag_dx": "field_1",
+        "imag_dy": "field_1"
+      },
+      "params": {
+        "rounding": 0.1,
+        "radial_attenuation": true
+      },
+      "ports": {
+        "real": "real",
+        "imag": "imag",
+        "real_dx": "real_dx",
+        "real_dy": "real_dy",
+        "imag_dx": "imag_dx",
+        "imag_dy": "imag_dy"
+      }
+    },
+    {
+      "id": "crest",
+      "type": "crest",
+      "x": 2030,
+      "y": 750,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "phase": "profile_1"
+      },
+      "params": {
+        "seed": 936,
+        "frequency": 6.0,
+        "crest_octaves": 4
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "phase": "phase"
+      }
+    },
+    {
+      "id": "enhanced",
+      "type": "enhance",
+      "x": 1700,
+      "y": 400,
+      "inputs": {
+        "slope_x": "surface",
+        "slope_y": "surface",
+        "grad_x": "profile_1",
+        "grad_y": "profile_1",
+        "amount": "amount"
+      },
+      "params": {},
+      "ports": {
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "grad_x": "grad_x",
+        "grad_y": "grad_y"
+      }
+    },
+    {
+      "id": "direction_2",
+      "type": "direction",
+      "x": 2030,
+      "y": 50,
+      "inputs": {
+        "x": "enhanced",
+        "y": "enhanced"
+      },
+      "params": {},
+      "ports": {
+        "x": "slope_x",
+        "y": "slope_y"
+      }
+    },
+    {
+      "id": "field_2",
+      "type": "gabor",
+      "x": 2360,
+      "y": 50,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "dir_x": "direction_2",
+        "dir_y": "direction_2"
+      },
+      "params": {
+        "seed": 936,
+        "frequency": 6.0,
+        "second": true,
+        "ratio": 3.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "dir_x": "x",
+        "dir_y": "y"
+      }
+    },
+    {
+      "id": "profile_2",
+      "type": "profile",
+      "x": 2690,
+      "y": 50,
+      "inputs": {
+        "real": "field_2",
+        "imag": "field_2",
+        "real_dx": "field_2",
+        "real_dy": "field_2",
+        "imag_dx": "field_2",
+        "imag_dy": "field_2"
+      },
+      "params": {
+        "rounding": 0.1,
+        "radial_attenuation": true
+      },
+      "ports": {
+        "real": "real",
+        "imag": "imag",
+        "real_dx": "real_dx",
+        "real_dy": "real_dy",
+        "imag_dx": "imag_dx",
+        "imag_dy": "imag_dy"
+      }
+    },
+    {
+      "id": "detail",
+      "type": "detail",
+      "x": 3020,
+      "y": 400,
+      "inputs": {
+        "first": "profile_1",
+        "amount": "amount",
+        "crest": "crest",
+        "second": "profile_2"
+      },
+      "params": {
+        "crest_amplitude": 0.0,
+        "second_amplitude_ratio": 0.3
+      }
+    },
+    {
+      "id": "rebuilt",
+      "type": "compose",
+      "x": 3350,
+      "y": 400,
+      "inputs": {
+        "base": "surface",
+        "delta": "detail",
+        "ridge": "profile_1"
+      },
+      "params": {
+        "amplitude": 1.0
+      },
+      "ports": {
+        "ridge": "ridge"
+      }
+    },
+    {
+      "id": "height_diff",
+      "type": "difference",
+      "x": 3680,
+      "y": 750,
+      "inputs": {
+        "first": "original",
+        "second": "rebuilt"
+      },
+      "params": {},
+      "ports": {
+        "first": "height",
+        "second": "height"
+      }
+    },
+    {
+      "id": "height_error",
+      "type": "absolute",
+      "x": 4010,
+      "y": 750,
+      "inputs": {
+        "value": "height_diff"
+      },
+      "params": {}
+    },
+    {
+      "id": "ridge_diff",
+      "type": "difference",
+      "x": 3680,
+      "y": 1100,
+      "inputs": {
+        "first": "original",
+        "second": "rebuilt"
+      },
+      "params": {},
+      "ports": {
+        "first": "ridge",
+        "second": "ridge"
+      }
+    },
+    {
+      "id": "ridge_error",
+      "type": "absolute",
+      "x": 4010,
+      "y": 1100,
+      "inputs": {
+        "value": "ridge_diff"
+      },
+      "params": {}
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 4340,
+      "y": 750,
+      "inputs": {
+        "source": "height_error",
+        "ridge": "ridge_error"
+      },
+      "params": {}
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

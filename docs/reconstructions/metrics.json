@@ -1,0 +1,60 @@
+{
+  "Musgrave": {
+    "original_sha256": "31317876007ad7f5728935f3f0375f66ea7cd0e950ac75b6f8852ef806bc7b2b",
+    "matches_capture": true,
+    "variant_max": 0.0,
+    "median_ms": {
+      "original": 6.365,
+      "modular": 9.52
+    },
+    "height": {
+      "max_abs": 0.0,
+      "mean_abs": 0.0,
+      "bitwise": true
+    },
+    "ridge": {
+      "max_abs": 0.0,
+      "mean_abs": 0.0,
+      "bitwise": true
+    }
+  },
+  "Grenier": {
+    "original_sha256": "d81c0772c70703f8535c90cb86c65c293a834a092cf7349967c831e95f241def",
+    "matches_capture": true,
+    "variant_max": 0.0,
+    "median_ms": {
+      "original": 67.085,
+      "modular": 59.774
+    },
+    "height": {
+      "max_abs": 0.0,
+      "mean_abs": 0.0,
+      "bitwise": true
+    },
+    "ridge": {
+      "max_abs": 0.0,
+      "mean_abs": 0.0,
+      "bitwise": true
+    }
+  },
+  "Johansen": {
+    "original_sha256": "f25638cdb35ca6d2f682aed7c9d80f8adeb91d3d0a5913f45e2045b2b5081b4c",
+    "matches_capture": true,
+    "variant_max": 0.0,
+    "median_ms": {
+      "original": 46.495,
+      "modular": 50.797,
+      "stack": 48.12
+    },
+    "height": {
+      "max_abs": 0.0,
+      "mean_abs": 0.0,
+      "bitwise": true
+    },
+    "ridge": {
+      "max_abs": 0.0,
+      "mean_abs": 0.0,
+      "bitwise": true
+    }
+  }
+}

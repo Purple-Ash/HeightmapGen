@@ -10,7 +10,7 @@
 
 MusgraveGeneratorImpl::MusgraveGeneratorImpl(ContextImpl* ctx,
 	const CommonSettings& common, const MusgraveSettings& m)
-	: GeneratorImpl(ctx, common), model(m),
+	: GeneratorImpl(ctx, common), model(m), basis(common.seed),
 	  warpX(ctx->getGenerator(m.warpX)), warpY(ctx->getGenerator(m.warpY)) {
 	if ((m.warpX && !warpX) || (m.warpY && !warpY)
 		|| common.resolution < 2 || !std::isfinite(common.scale) || common.scale <= 0
@@ -31,46 +31,6 @@ MusgraveGeneratorImpl::MusgraveGeneratorImpl(ContextImpl* ctx,
 		|| sum * bound * bound * std::abs(common.amplitude) > std::numeric_limits<float>::max())
 		throw std::invalid_argument("Musgrave frequency or amplitude out of range");
 
-	// Build immutable, seed-local tables. Avoid the platform C RNG and any
-	// dependence on creation order. Components use the classic 1/256 grid.
-	uint64_t counter = common.seed;
-	auto next = [&] { return worldNoise::mix(counter++); };
-	auto component = [&] { return double(int(next() & 511) - 256); };
-	for (int i = 0; i < 256; ++i) {
-		permutation[i] = uint8_t(i);
-		Point g;
-		double length;
-		do {
-			g = {component(), component(), component()};
-			length = std::sqrt(g.x * g.x + g.y * g.y + g.z * g.z);
-		} while (length == 0);
-		gradients[i] = {g.x / length, g.y / length, g.z / length};
-	}
-	for (int i = 255; i > 0; --i)
-		std::swap(permutation[i], permutation[next() & 255]);
-}
-
-double MusgraveGeneratorImpl::noise(Point p) const {
-	// With the classic 256-cell period only the low eight bits matter.
-	// Very large external displacements can exceed the range of int64_t.
-	auto cell = [](double base) {
-		return std::abs(base) < 0x1p63 ? int(uint8_t(int64_t(base))) : 0;
-	};
-	const double x = std::floor(p.x), y = std::floor(p.y), z = std::floor(p.z);
-	const int ix = cell(x), iy = cell(y), iz = cell(z);
-	const double u = p.x - x, v = p.y - y, w = p.z - z;
-	auto fade = [](double t) { return t * t * (3.0 - 2.0 * t); };
-	const double tx = fade(u), ty = fade(v), tz = fade(w);
-	auto column = [&](int dx, int dy) {
-		const int xy = permutation[(permutation[(ix + dx) & 255] + iy + dy) & 255];
-		const Point& a = gradients[(xy + iz) & 255];
-		const Point& b = gradients[(xy + iz + 1) & 255];
-		const double horizontal = u - dx, vertical = v - dy;
-		return worldNoise::lerp(a.x * horizontal + a.y * vertical + a.z * w,
-			b.x * horizontal + b.y * vertical + b.z * (w - 1.0), tz);
-	};
-	return worldNoise::lerp(worldNoise::lerp(column(0, 0), column(1, 0), tx),
-		worldNoise::lerp(column(0, 1), column(1, 1), tx), ty);
 }
 
 uint32_t MusgraveGeneratorImpl::getOutputLayerMask() const {
@@ -93,15 +53,15 @@ void MusgraveGeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
 		} else {
 			// Evaluate all components at the original point before displacing it.
 			const Point q{p.x + 0.5, p.y + 0.5, p.z + 0.5};
-			p.x += strength * noise(q);
-			p.y += strength * noise({q.x + 3.33, q.y + 3.33, q.z + 3.33});
-			p.z += strength * noise({q.x + 7.77, q.y + 7.77, q.z + 7.77});
+			p.x += strength * basis.noise(q);
+			p.y += strength * basis.noise({q.x + 3.33, q.y + 3.33, q.z + 3.33});
+			p.z += strength * basis.noise({q.x + 7.77, q.y + 7.77, q.z + 7.77});
 		}
 	}
 
 	double total = 0.0, weight = 1.0;
 	for (int i = 0; i < model.octaves; ++i) {
-		const double ridge = model.offset - std::abs(noise(p));
+		const double ridge = model.offset - std::abs(basis.noise(p));
 		const double signal = ridge * ridge * weight;
 		if (i == 0 && (getOutputLayerMask() & HG_LAYER_RIDGE_MAP))
 			buffer[1] = float(2.0 * std::clamp(signal, 0.0, 1.0) - 1.0);
