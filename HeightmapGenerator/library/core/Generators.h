@@ -129,6 +129,111 @@ public:
 		const ErosionFilterSettings& erosionSettings);
 };
 
+class ScalarNoiseGeneratorImpl : public GeneratorImpl {
+	ScalarNoiseSettings noiseSettings;
+	float getHeight(Vec2Int pos) override;
+public:
+	ScalarNoiseGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const ScalarNoiseSettings& noise);
+};
+
+class CoordinateAxisGeneratorImpl : public GeneratorImpl {
+	CoordinateAxisSettings axisSettings;
+	float getHeight(Vec2Int pos) override;
+public:
+	CoordinateAxisGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const CoordinateAxisSettings& axis);
+};
+
+class MusgraveGeneratorImpl : public GeneratorImpl {
+	struct Point { double x, y, z; };
+	MusgraveSettings model;
+	std::shared_ptr<GeneratorImpl> warpX, warpY;
+	std::array<double, 16> spectrum{};
+	std::array<uint8_t, 256> permutation{};
+	std::array<Point, 256> gradients{};
+	double noise(Point point) const;
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+public:
+	MusgraveGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const MusgraveSettings& model);
+};
+
+class DomainWarpGeneratorImpl : public GeneratorImpl {
+	DomainWarpSettings warpSettings;
+	std::shared_ptr<GeneratorImpl> source;
+	std::shared_ptr<GeneratorImpl> warpX;
+	std::shared_ptr<GeneratorImpl> warpY;
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+public:
+	DomainWarpGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const DomainWarpSettings& warp);
+};
+
+class GradientGeneratorImpl : public GeneratorImpl {
+	GradientSettings gradientSettings;
+	std::shared_ptr<GeneratorImpl> source;
+	float getHeight(Vec2Int pos) override;
+public:
+	GradientGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const GradientSettings& gradient);
+};
+
+class CombineGeneratorImpl : public GeneratorImpl {
+	CombineSettings combineSettings;
+	std::shared_ptr<GeneratorImpl> first;
+	std::shared_ptr<GeneratorImpl> second;
+	std::shared_ptr<GeneratorImpl> mask;
+	float getHeight(Vec2Int pos) override;
+public:
+	CombineGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const CombineSettings& combine);
+};
+
+class ConstantGeneratorImpl : public GeneratorImpl {
+	ConstantSettings constantSettings;
+	float getHeight(Vec2Int pos) override;
+public:
+	ConstantGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const ConstantSettings& constant);
+};
+
+class SubtractGeneratorImpl : public GeneratorImpl {
+	std::shared_ptr<GeneratorImpl> first;
+	std::shared_ptr<GeneratorImpl> second;
+	float getHeight(Vec2Int pos) override;
+public:
+	SubtractGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const SubtractSettings& subtract);
+};
+
+class MultiplyGeneratorImpl : public GeneratorImpl {
+	std::shared_ptr<GeneratorImpl> first;
+	std::shared_ptr<GeneratorImpl> second;
+	float getHeight(Vec2Int pos) override;
+public:
+	MultiplyGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const MultiplySettings& multiply);
+};
+
+class GrenierGeneratorImpl : public GeneratorImpl {
+	GrenierSettings grenierSettings;
+	std::shared_ptr<GeneratorImpl> source;
+	std::shared_ptr<GeneratorImpl> slopeX;
+	std::shared_ptr<GeneratorImpl> slopeY;
+	std::shared_ptr<GeneratorImpl> amplitudeMask;
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+public:
+	GrenierGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const GrenierSettings& grenier);
+};
+
 class OnnxGeneratorImpl : public GeneratorImpl {
     std::mutex inferenceMutex;
     Ort::Session session;
@@ -207,7 +312,7 @@ protected:
 public:
 	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);
 	void requestChunk(Vec2Int pos, bool forceSingleThreaded = false) override;
-    	
+
 	void cleanChunkFromCache(Vec2Int pos) override;
 	void clearAllCache() override;
 };

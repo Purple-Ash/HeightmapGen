@@ -67,6 +67,66 @@ HG_API Generator createErosionFilterGenerator(Context ctx, CommonSettings common
 	}
 }
 
+HG_API Generator createScalarNoiseGenerator(Context ctx, CommonSettings commonSettings, ScalarNoiseSettings noiseSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<ScalarNoiseGeneratorImpl>(ctx, commonSettings, noiseSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createMusgraveGenerator(Context ctx, CommonSettings commonSettings, MusgraveSettings musgraveSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<MusgraveGeneratorImpl>(ctx, commonSettings, musgraveSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createCoordinateAxisGenerator(Context ctx, CommonSettings commonSettings, CoordinateAxisSettings axisSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<CoordinateAxisGeneratorImpl>(ctx, commonSettings, axisSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createDomainWarpGenerator(Context ctx, CommonSettings commonSettings, DomainWarpSettings warpSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<DomainWarpGeneratorImpl>(ctx, commonSettings, warpSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createGradientGenerator(Context ctx, CommonSettings commonSettings, GradientSettings gradientSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<GradientGeneratorImpl>(ctx, commonSettings, gradientSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createCombineGenerator(Context ctx, CommonSettings commonSettings, CombineSettings combineSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<CombineGeneratorImpl>(ctx, commonSettings, combineSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createConstantGenerator(Context ctx, CommonSettings commonSettings, ConstantSettings constantSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<ConstantGeneratorImpl>(ctx, commonSettings, constantSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createSubtractGenerator(Context ctx, CommonSettings commonSettings, SubtractSettings subtractSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<SubtractGeneratorImpl>(ctx, commonSettings, subtractSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createMultiplyGenerator(Context ctx, CommonSettings commonSettings, MultiplySettings multiplySettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<MultiplyGeneratorImpl>(ctx, commonSettings, multiplySettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
+HG_API Generator createGrenierGenerator(Context ctx, CommonSettings commonSettings, GrenierSettings grenierSettings) {
+	if (!ctx) return nullptr;
+	try { return ctx->registerGenerator(std::make_shared<GrenierGeneratorImpl>(ctx, commonSettings, grenierSettings)); }
+	catch (const std::exception&) { return nullptr; }
+}
+
 HG_API Generator createBPGenerator(Context ctx, CommonSettings commonSettings, BPGeneratorSettings bpSettings) {
     const char* modelPath = bpSettings.modelPath;
     if (!ctx || !modelPath || !*modelPath) return nullptr;

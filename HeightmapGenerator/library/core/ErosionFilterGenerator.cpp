@@ -7,6 +7,7 @@
 // See https://mozilla.org/MPL/2.0/.
 
 #include "Generators.h"
+#include "WorldNoise.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -61,19 +62,11 @@ double powInv(double t, double power) {
 	return 1.0 - std::pow(1.0 - clamp01(t), power);
 }
 
-uint64_t mixBits(uint64_t x) {
-	x += 0x9e3779b97f4a7c15ULL;
-	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-	x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-	return x ^ (x >> 31);
-}
-
 Vec2d cellOffset(int64_t x, int64_t y, uint64_t seed) {
-	const uint64_t h = mixBits(seed ^ mixBits(uint64_t(x)) ^ (mixBits(uint64_t(y)) << 1));
-	const uint64_t hx = mixBits(h);
-	const uint64_t hy = mixBits(h ^ 0xd1b54a32d192ed03ULL);
-	constexpr double unit = 1.0 / 9007199254740992.0;
-	return {(double(hx >> 11) * unit - 0.5), (double(hy >> 11) * unit - 0.5)};
+	const uint64_t h = worldNoise::cellHash(x, y, seed);
+	const uint64_t hx = worldNoise::mix(h);
+	const uint64_t hy = worldNoise::mix(h ^ 0xd1b54a32d192ed03ULL);
+	return {worldNoise::unit(hx) - 0.5, worldNoise::unit(hy) - 0.5};
 }
 
 PhacelleSample phacelleNoise(Vec2d p, Vec2d direction, double cellScale,

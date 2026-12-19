@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "ridges",
+      "type": "musgrave",
+      "x": 90,
+      "y": 90,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 6,
+        "lacunarity": 2.0,
+        "hurst": 1.0,
+        "offset": 1.0,
+        "gain": 2.0,
+        "distortion": 1.0
+      },
+      "inputs": {}
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 440,
+      "y": 90,
+      "params": {},
+      "inputs": {
+        "source": "ridges"
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

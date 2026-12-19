@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 60,
+      "y": 90,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {}
+    },
+    {
+      "id": "warp_x",
+      "type": "noise",
+      "x": 60,
+      "y": 360,
+      "params": {
+        "seed": 103,
+        "scale": 0.004,
+        "amplitude": 1.0,
+        "octaves": 2,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": true
+      },
+      "inputs": {}
+    },
+    {
+      "id": "warp_y",
+      "type": "noise",
+      "x": 60,
+      "y": 630,
+      "params": {
+        "seed": 257,
+        "scale": 0.004,
+        "amplitude": 1.0,
+        "octaves": 2,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": true
+      },
+      "inputs": {}
+    },
+    {
+      "id": "warp",
+      "type": "domain_warp",
+      "x": 370,
+      "y": 200,
+      "params": {
+        "strength_x": 16.0,
+        "strength_y": 16.0
+      },
+      "inputs": {
+        "source": "base",
+        "warp_x": "warp_x",
+        "warp_y": "warp_y"
+      }
+    },
+    {
+      "id": "ravines",
+      "type": "grenier",
+      "x": 680,
+      "y": 200,
+      "params": {
+        "seed": 936,
+        "scale": 0.025,
+        "amplitude": 1.0,
+        "frequency": 6.0,
+        "ravine_amplitude": 0.12,
+        "second_frequency_ratio": 3.0,
+        "second_amplitude_ratio": 0.3,
+        "rounding": 0.1,
+        "crest_amplitude": 0.0,
+        "crest_octaves": 4,
+        "second_level": true,
+        "radial_attenuation": true
+      },
+      "inputs": {
+        "source": "warp"
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 990,
+      "y": 200,
+      "params": {},
+      "inputs": {
+        "source": "ravines"
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

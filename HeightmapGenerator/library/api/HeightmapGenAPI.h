@@ -78,6 +78,90 @@ struct ErosionFilterSettings {
 	int32_t outputMode = 0;
 };
 
+// Scalar fields used to build terrain graphs. Each connection carries one
+// height-sized float field; coordinates are implicit world sample positions.
+struct CoordinateAxisSettings {
+	int32_t axis = 0; // 0: world x, 1: world y
+};
+
+struct ScalarNoiseSettings {
+	int32_t octaves = 4;
+	float lacunarity = 2.0f;
+	float persistence = 0.5f;
+	bool signedOutput = false;
+};
+
+// Musgrave's ridged multifractal. Distortion is in noise coordinates.
+// Both inputs absent: built-in VecNoise. Otherwise use the supplied 2D
+// displacement field, with zero displacement on any missing axis.
+struct MusgraveSettings {
+	int32_t octaves = 6;
+	float lacunarity = 2.0f;
+	float hurst = 1.0f;
+	float offset = 1.0f;
+	float gain = 2.0f;
+	float distortion = 1.0f;
+	Generator warpX = nullptr;
+	Generator warpY = nullptr;
+};
+
+struct DomainWarpSettings {
+	Generator source = nullptr;
+	Generator warpX = nullptr;
+	Generator warpY = nullptr;
+	float strengthX = 8.0f; // displacement in world samples
+	float strengthY = 8.0f;
+};
+
+struct GradientSettings {
+	Generator source = nullptr;
+	int32_t axis = 0; // 0: d/dx, 1: d/dy
+	int32_t step = 1; // central difference radius in world samples
+};
+
+struct CombineSettings {
+	Generator first = nullptr;
+	Generator second = nullptr;
+	Generator mask = nullptr;
+	int32_t operation = 0; // 0: add, 1: multiply, 2: mix
+	float factor = 0.5f; // mix factor when mask is absent
+};
+
+// A field that has the same value everywhere. Output = value * CommonSettings::amplitude.
+struct ConstantSettings {
+	float value = 0.0f;
+};
+
+// Output = (first - second) * CommonSettings::amplitude.
+struct SubtractSettings {
+	Generator first = nullptr;
+	Generator second = nullptr;
+};
+
+// Output = (first * second) * CommonSettings::amplitude.
+struct MultiplySettings {
+	Generator first = nullptr;
+	Generator second = nullptr;
+};
+
+// World-space, slope-guided two-level Gabor ravines after Grenier et al.
+// slopeX/Y and amplitudeMask are optional scalar-field inputs.
+struct GrenierSettings {
+	Generator source = nullptr;
+	Generator slopeX = nullptr;
+	Generator slopeY = nullptr;
+	Generator amplitudeMask = nullptr;
+	float frequency = 6.0f;
+	float amplitude = 0.12f;
+	float secondFrequencyRatio = 3.0f;
+	float secondAmplitudeRatio = 0.3f;
+	float rounding = 0.1f;
+	float crestAmplitude = 0.0f;
+	int32_t crestOctaves = 4;
+	bool secondLevel = true;
+	bool radialAttenuation = true;
+};
+
 struct BPGeneratorSettings {
 	const char* modelPath = nullptr;
 };
@@ -87,7 +171,7 @@ struct ModelErosionSettings {
 	const char* modelPath = nullptr;
 };
 
-struct BlenderSettings 
+struct BlenderSettings
 {
     int32_t blendingRadius = 10; // over how many points inward from the edge is the terrain blended
     int32_t edgeSamplingRadius = 4; // how many points inward from the edge are used to calculate new edge height
@@ -109,6 +193,16 @@ extern "C" {
 	HG_API Generator createVoronoiGenerator(Context ctx, CommonSettings commonSettings);
 	HG_API Generator createHydraulicErosionGenerator(Context ctx, CommonSettings commonSettings, HydraulicErosionSettings erosionSettings);
 	HG_API Generator createErosionFilterGenerator(Context ctx, CommonSettings commonSettings, ErosionFilterSettings erosionSettings);
+	HG_API Generator createCoordinateAxisGenerator(Context ctx, CommonSettings commonSettings, CoordinateAxisSettings axisSettings);
+	HG_API Generator createScalarNoiseGenerator(Context ctx, CommonSettings commonSettings, ScalarNoiseSettings noiseSettings);
+	HG_API Generator createMusgraveGenerator(Context ctx, CommonSettings commonSettings, MusgraveSettings musgraveSettings);
+	HG_API Generator createDomainWarpGenerator(Context ctx, CommonSettings commonSettings, DomainWarpSettings warpSettings);
+	HG_API Generator createGradientGenerator(Context ctx, CommonSettings commonSettings, GradientSettings gradientSettings);
+	HG_API Generator createCombineGenerator(Context ctx, CommonSettings commonSettings, CombineSettings combineSettings);
+	HG_API Generator createConstantGenerator(Context ctx, CommonSettings commonSettings, ConstantSettings constantSettings);
+	HG_API Generator createSubtractGenerator(Context ctx, CommonSettings commonSettings, SubtractSettings subtractSettings);
+	HG_API Generator createMultiplyGenerator(Context ctx, CommonSettings commonSettings, MultiplySettings multiplySettings);
+	HG_API Generator createGrenierGenerator(Context ctx, CommonSettings commonSettings, GrenierSettings grenierSettings);
 	HG_API Generator createBlenderGenerator(Context ctx, CommonSettings commonSettings, BlenderSettings blenderSettings);
 	HG_API Generator createPerlinGenerator(Context ctx, CommonSettings commonSettings);
 	HG_API Generator createBrownianPerlinGenerator(Context ctx, CommonSettings commonSettings);

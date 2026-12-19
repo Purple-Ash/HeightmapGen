@@ -5,7 +5,8 @@
 Copyright (c) 2025 Rune Skovbo Johansen.
 
 The erosion filter and Phacelle noise algorithms in
-HeightmapGenerator/library/core/ErosionFilterGenerator.cpp are adapted
+HeightmapGenerator/library/core/ErosionFilterGenerator.cpp, including the
+extracted cell hash in HeightmapGenerator/library/core/WorldNoise.h, are adapted
 from the [original shader](https://www.shadertoy.com/view/wXcfWn) and
 [Luke Mitchell's C# port](https://github.com/lpmitchell/AdvancedTerrainErosion)
 (copyright (c) 2026 Luke Mitchell). The adapted source file is subject to the
