@@ -17,7 +17,6 @@ MonoBehaviour:
   - 17-musgrave-original-single-chunk.json
   - 18-Johansen-original-single-chunk.json
   - 19-Grenier-original-single-chunk.json
-  - 20-BPGenerator-single-chunk.json
   - 21-Model-Erosion-single-chunk.json
   - 15-erosion-single-chunk.json
   visualizations:
@@ -61,12 +60,13 @@ MonoBehaviour:
   - file: 21-Model-Erosion-single-chunk.json
     units: 250
   useRidges: 1
+  cameraMode: 1
   positions: 4
   cameraSeed: 42
   elevation: {x: 45, y: 45}
   azimuth: {x: 0, y: 0}
-  distance: 80
-  targetHeight: 7.25
+  distance: 85
+  targetHeight: 7
   fieldOfView: 30
   sunPitch: 35
   sunYaw: 125

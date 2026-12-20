@@ -47,8 +47,8 @@
   "output": "output",
   "export": {
     "resolution": 128,
-    "chunks_x": 1,
-    "chunks_y": 1,
+    "chunks_x": 4,
+    "chunks_y": 4,
     "start_x": 0,
     "start_y": 0,
     "workers": 4,
