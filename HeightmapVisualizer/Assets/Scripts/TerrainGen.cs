@@ -16,8 +16,10 @@ public class TerrainGen : MonoBehaviour
         BrownianNoise,
         BPGenerator,
         ModelErosion,
-        ErosionFilter,
-        ErosionRidgeMap
+        JohansenErosionFilter,
+        ErosionRidgeMap,
+        GraphPreset,
+        ErosionWithFilter
     }
 
     [AttributeUsage(AttributeTargets.Field)]
@@ -61,6 +63,23 @@ public class TerrainGen : MonoBehaviour
     [Header("Generation Scheduling")]
     [Range(0, 64)][SerializeField] private int workerAmount = 3;
 
+    // Graph units are shared between sample spacing and height. The controlled
+    // study camera has its own independent world-space profile.
+    private const float PresetWorldScale = 0.1f;
+    private readonly List<(Chunk chunk, TerrainGenerationSession.Result data)> displayedPreset = new();
+    private int displayedResolution;
+    private float displayedSpacing;
+    private float PresetHeight => heightUnits * PresetWorldScale;
+
+    [Header("Graph preset")]
+    [GeneratorSpecific(GeneratorType.GraphPreset)]
+    [Tooltip("Filename in StreamingAssets/Presets or an absolute graph JSON path. Apply reloads from disk.")]
+    [SerializeField] private string presetFile = "01-erosion.json";
+    [GeneratorSpecific(GeneratorType.GraphPreset)]
+    [Min(0.0001f)][SerializeField] private float sampleSpacing = 1f;
+    [GeneratorSpecific(GeneratorType.GraphPreset)]
+    [Min(0.0001f)][SerializeField] private float heightUnits = 45f;
+
     [Header("BP Generator Settings")]
     [Tooltip("ONNX model path, either absolute or relative to StreamingAssets. Resolution must match the model output.")]
     [GeneratorSpecific(GeneratorType.BPGenerator)]
@@ -81,81 +100,81 @@ public class TerrainGen : MonoBehaviour
     [Min(1)][SerializeField] private int edgeSamplingRadius = 2;
 
     [Header("Hydraulic Erosion Settings")]
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [SerializeField] private int erosionSeed;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0)][SerializeField] private int erosionIterations = 10;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(1)][SerializeField] private int erosionRadius = 3;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(1)][SerializeField] private int maxDropletLifetime = 30;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0)][SerializeField] private int padding = 30;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float inertia = 0.05f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float sedimentCapacityFactor = 4.0f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float minSedimentCapacity = 0.01f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float erodeSpeed = 0.3f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float depositSpeed = 0.3f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float evaporateSpeed = 0.01f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float gravity = 4.0f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float initialSpeed = 1.0f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion)]
+    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float initialWaterVolume = 1.0f;
 
-    [Header("Procedural Erosion Filter")]
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [Header("Johansen Erosion Filter")]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0001f)][SerializeField] private float filterScale = 0.15f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterStrength = 0.22f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterGullyWeight = 0.5f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0001f)][SerializeField] private float filterDetail = 1.5f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterRidgeRounding = 0.1f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterCreaseRounding;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterInputRounding = 0.1f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterOctaveRounding = 2.0f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterInputOnset = 1.25f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterGullyOnset = 1.25f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterRidgeInputOnset = 2.8f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterRidgeGullyOnset = 1.5f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterAssumedSlope = 0.7f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float filterAssumedSlopeMix = 1.0f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0001f)][SerializeField] private float filterCellScale = 0.7f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float filterNormalization = 0.5f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Range(0, 16)][SerializeField] private int filterOctaves = 5;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(0.0f)][SerializeField] private float filterGain = 0.5f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Min(1.0f)][SerializeField] private float filterLacunarity = 2.0f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [SerializeField] private float filterValleyAltitude = 0.2f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [SerializeField] private float filterPeakAltitude = 0.8f;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [SerializeField] private float filterHeightOffset;
-    [GeneratorSpecific(GeneratorType.ErosionFilter, GeneratorType.ErosionRidgeMap)]
+    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
     [Range(0.0f, 1.0f)][SerializeField] private float filterHeightOffsetFade;
 
     public static bool IsGenerating { get; private set; }
@@ -236,8 +255,19 @@ public class TerrainGen : MonoBehaviour
         BeforeRegenerateChunks?.Invoke();
         InvalidateStaleModelResolutionRequirement();
         StopGeneration();
-        ClearChunks();
+        // Keep the last preview until a valid replacement produces a chunk.
+        if (generatorType != GeneratorType.GraphPreset) ClearChunks();
 
+        ResetTerrainStatistics();
+        CompletedChunkCount = 0;
+
+        generationTimer.Reset();
+        IsGenerating = true;
+        generationCoroutine = StartCoroutine(Generate(numberOfGeneration));
+    }
+
+    private void ResetTerrainStatistics()
+    {
         HasHeightStatistics = false;
         HighestHeight = 0f;
         AverageHeight = 0.0;
@@ -249,11 +279,20 @@ public class TerrainGen : MonoBehaviour
         slopeSum = 0.0;
         triangleHeightSum = 0.0;
         triangleCount = 0;
-        CompletedChunkCount = 0;
+    }
 
-        generationTimer.Reset();
-        IsGenerating = true;
-        generationCoroutine = StartCoroutine(Generate(numberOfGeneration));
+    // Only the visible preset changes. Keep the captured grid and any jobs in flight.
+    public void SetPresetHeightUnits(float units)
+    {
+        if (!(units > 0) || float.IsInfinity(units) || heightUnits == units) return;
+        heightUnits = units;
+        if (displayedPreset.Count == 0) return;
+        ResetTerrainStatistics();
+        foreach (var (chunk, data) in displayedPreset)
+        {
+            if (chunk != null) chunk.SetPresetHeight(PresetHeight);
+            CollectScaledStatistics(data.Pixels, displayedResolution, displayedSpacing, data.Stride, PresetHeight);
+        }
     }
 
     private void InvalidateStaleModelResolutionRequirement()
@@ -310,6 +349,7 @@ public class TerrainGen : MonoBehaviour
             }
         }
         spawnedChunks.Clear();
+        displayedPreset.Clear();
     }
 
     private void ReleaseCompletedSession()
@@ -335,12 +375,28 @@ public class TerrainGen : MonoBehaviour
         GameObject generationChunkObject = chunkObject;
         GeneratorType generationType = generatorType;
         bool generationUsesBlender = useBlender;
+        TerrainPreset preset = null;
+        Exception presetError = null;
+        if (generationType == GeneratorType.GraphPreset)
+        {
+            try
+            {
+                if (!(sampleSpacing > 0) || !(heightUnits > 0) ||
+                    float.IsInfinity(sampleSpacing) || float.IsInfinity(heightUnits))
+                    throw new ArgumentException("Preset spacing and height units must be finite and positive.");
+                preset = new TerrainPreset(presetFile, Application.streamingAssetsPath);
+                generationChunkCount = new Vector2Int(preset.Window.Width, preset.Window.Height);
+                generationUsesBlender = false;
+                generationScale = sampleSpacing * PresetWorldScale;
+            }
+            catch (Exception ex) { presetError = ex; }
+        }
         HeightmapGenAPI.CommonSettings commonSettings = new HeightmapGenAPI.CommonSettings
         {
             seed = seed,
             scale = scale /  100f,
-            amplitude = amplitude,
-            resolution = resolution,
+            amplitude = preset != null ? 1f : amplitude,
+            resolution = preset?.Window.Resolution ?? resolution,
             cacheable = cacheable,
             requestedLayers = outputRidgeMapLayer ? HeightmapGenAPI.RidgeMapLayer : 0u
         };
@@ -416,6 +472,11 @@ public class TerrainGen : MonoBehaviour
                 yield return null;
             ReleaseCompletedSession();
 
+            if (presetError != null)
+            {
+                Debug.LogException(presetError);
+                yield break;
+            }
             if (generationChunkObject == null)
             {
                 Debug.LogError("No chunk object assigned!");
@@ -495,7 +556,7 @@ public class TerrainGen : MonoBehaviour
                     bpSettings, modelErosionSettings, generationUsesBlender, blenderSettings,
                     filterSettings,
                     generationChunkCount.x, generationChunkCount.y,
-                    generationWorkerCount);
+                    generationWorkerCount, preset);
             }
             catch (Exception exception)
             {
@@ -509,14 +570,14 @@ public class TerrainGen : MonoBehaviour
             {
                 if (run.TryTake(out var result))
                 {
-                    ApplyResult(result, generationChunkObject, commonSettings, generationScale);
+                    ApplyResult(result, generationChunkObject, commonSettings, generationScale, preset);
                     yield return null;
                 }
                 else if (run.Completion.IsCompleted)
                 {
                     if (run.TryTake(out var lastResult))
                     {
-                        ApplyResult(lastResult, generationChunkObject, commonSettings, generationScale);
+                        ApplyResult(lastResult, generationChunkObject, commonSettings, generationScale, preset);
                         yield return null;
                         continue;
                     }
@@ -552,27 +613,50 @@ public class TerrainGen : MonoBehaviour
     }
 
     private void ApplyResult(TerrainGenerationSession.Result result, GameObject prefab,
-        HeightmapGenAPI.CommonSettings settings, float spacing)
+        HeightmapGenAPI.CommonSettings settings, float spacing, TerrainPreset preset)
     {
-        Vector3 chunkOffset = new Vector3(result.X * (settings.resolution - 1) * spacing, 0,
-            result.Y * (settings.resolution - 1) * spacing);
+        float x = result.X, z = result.Y;
+        if (preset != null)
+        {
+            if (CompletedChunkCount == 0)
+            {
+                ClearChunks();
+                ResetTerrainStatistics();
+                displayedResolution = settings.resolution;
+                displayedSpacing = spacing;
+            }
+            // The sample origin changes the landscape, never its position in the frame.
+            x = result.X - preset.Window.StartX - 0.5f * preset.Window.Width;
+            z = result.Y - preset.Window.StartY - 0.5f * preset.Window.Height;
+        }
+        Vector3 chunkOffset = new Vector3(x * (settings.resolution - 1) * spacing, 0,
+            z * (settings.resolution - 1) * spacing);
         GameObject instance = Instantiate(prefab, chunkOffset, Quaternion.identity, transform);
         spawnedChunks.Add(instance);
         if (instance.TryGetComponent<Chunk>(out var chunk))
         {
             chunk.generateMesh(result.Pixels, settings.resolution, settings.resolution,
                 spacing, settings.amplitude, result.Stride, result.LayerMask);
+            if (preset != null) chunk.SetPresetHeight(PresetHeight);
             ChunkGenerated?.Invoke(chunk);
         }
-        CollectTerrainStatistics(result.Pixels, settings.resolution, spacing, result.Stride);
+        if (preset != null)
+        {
+            displayedPreset.Add((chunk, result));
+            CollectScaledStatistics(result.Pixels, settings.resolution, spacing, result.Stride, PresetHeight);
+        }
+        else CollectTerrainStatistics(result.Pixels, settings.resolution, spacing, result.Stride);
         CompletedChunkCount++;
     }
 
     private void CollectTerrainStatistics(float[] pixels, int size, float spacing, int stride)
+        => CollectScaledStatistics(pixels, size, spacing, stride, 1f);
+
+    private void CollectScaledStatistics(float[] pixels, int size, float spacing, int stride, float verticalScale)
     {
         for (int index = 0; index < size * size; index++)
         {
-            float height = pixels[index * stride];
+            float height = pixels[index * stride] * verticalScale;
             if (!HasHeightStatistics || height > HighestHeight) HighestHeight = height;
             if (!HasHeightStatistics || height < LowestHeight) LowestHeight = height;
             sampleHeightSum += height;
@@ -587,10 +671,10 @@ public class TerrainGen : MonoBehaviour
                 for (int y = 0; y < size - 1; y++)
                 {
                     int index = x * size + y;
-                    double h00 = pixels[index * stride];
-                    double h01 = pixels[(index + 1) * stride];
-                    double h10 = pixels[(index + size) * stride];
-                    double h11 = pixels[(index + size + 1) * stride];
+                    double h00 = pixels[index * stride] * verticalScale;
+                    double h01 = pixels[(index + 1) * stride] * verticalScale;
+                    double h10 = pixels[(index + size) * stride] * verticalScale;
+                    double h11 = pixels[(index + size + 1) * stride] * verticalScale;
                     AddTrianglesStatistics(h00, h01, h10, (h10 - h00) / spacing, (h01 - h00) / spacing);
                     AddTrianglesStatistics(h10, h01, h11, (h11 - h01) / spacing, (h11 - h10) / spacing);
                 }

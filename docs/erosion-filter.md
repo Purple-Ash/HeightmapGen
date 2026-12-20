@@ -1,9 +1,20 @@
 # Procedural erosion filter
 
-The **ErosionFilter** generator applies Rune Skovbo Johansen's Advanced Terrain
+The **JohansenErosionFilter** generator applies Rune Skovbo Johansen's Advanced Terrain
 Erosion Filter to a Brownian Perlin heightmap on the CPU. **ErosionRidgeMap**
 shows the same filter's ridge map, where -1 marks creases and +1 marks ridges.
 Both choices are available in the Unity TerrainGen generator selector.
+
+For the combined method, select **ErosionWithFilter** in the runtime settings
+or **Erosion With Filter** in the Inspector. It needs no preset or model file.
+Unity generates Brownian Perlin noise, filters the height field, runs hydraulic
+erosion and optionally blends the chunk edges. Adjust **Hydraulic Erosion Settings**
+and **Johansen Erosion Filter**, then choose **Apply & Regenerate**.
+
+With the same seed and grid, set **Erosion Iterations** to 0 to see just the
+filter or **Filter Strength** to 0 to isolate hydraulic erosion. Keep **Use Blender**
+consistent across comparisons. The combined method outputs height only because
+hydraulic erosion changes the ridges after filtering.
 
 The filter draws slope-aligned gullies with Phacelle noise. Each octave changes
 the gully direction for the next octave, while slope masks, rounding, altitude

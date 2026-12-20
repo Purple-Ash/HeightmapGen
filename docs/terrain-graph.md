@@ -21,6 +21,12 @@ this is the source used by PNG export. Save and open graphs as JSON. The editor
 adds an Output block when it opens an older graph that directly selected a
 generator as its output.
 
+Click **?** in the top-right corner of any block for a short explanation and
+its main equations. A prime (′) marks an updated value, Σ means a sum, and
+^ raises a number to a power. The [block reference](terrain-blocks.md)
+gives the full calculations. Click **?** again, click elsewhere, or press
+**Esc** to close the help. The inspector keeps your selection and edits.
+
 Click the Output block to show export settings inside its inspector. The
 inspector stays on that block until you click a different block; panning empty
 canvas or moving the pointer does not close it.
@@ -34,6 +40,17 @@ On Windows, the embedded OpenGL viewer draws every mesh vertex and targets
 30 frames per second. A software fallback uses a 97 × 97 display mesh.
 The 3D preview allows up to one million vertices; this limit does not affect
 PNG export. The preview represents the same deterministic terrain as export.
+
+**Vertical scale** above the 3D view multiplies raw height differences. At
+the default 1×, a height difference of 0.1 occupies 5% of the longest side
+of the mesh, which spans two scene units. The viewer centers the terrain
+vertically without stretching its heights to [0, 1]. For very tall terrain
+the camera zooms out uniformly to keep the whole mesh visible.
+
+Drag the slider from 0.1× to 10×, type a value from 0.001 to 10000, or click
+**Reset** for 1×. The scale stays fixed across graphs until you close the
+editor. Adjusting it reuses the loaded terrain and leaves exported data
+and node thumbnails unchanged.
 
 Use the mouse wheel to zoom around the pointer. Left-drag empty canvas to pan;
 middle mouse drag and Space-drag also work. Scrollbars also move the view. Blocks

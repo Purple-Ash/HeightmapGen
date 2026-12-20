@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 40,
+      "y": 60,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {}
+    },
+    {
+      "id": "hydro",
+      "type": "hydraulic_erosion",
+      "x": 360,
+      "y": 60,
+      "params": {
+        "iterations": 2,
+        "padding": 10,
+        "seed": 57
+      },
+      "inputs": {
+        "source": "base"
+      },
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "blend",
+      "type": "blender",
+      "x": 680,
+      "y": 60,
+      "params": {
+        "blending_radius": 3,
+        "edge_sampling_radius": 2
+      },
+      "inputs": {
+        "source": "hydro"
+      },
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "out",
+      "type": "output",
+      "x": 1000,
+      "y": 60,
+      "params": {},
+      "inputs": {
+        "source": "blend"
+      },
+      "ports": {
+        "source": "height"
+      }
+    }
+  ],
+  "output": "out",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": -1,
+    "start_y": -1,
+    "workers": 4,
+    "ridge": false
+  }
+}

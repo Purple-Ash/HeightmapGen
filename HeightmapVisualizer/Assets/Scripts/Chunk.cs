@@ -13,6 +13,8 @@ public class Chunk : MonoBehaviour
 
     private Mesh generatedMesh;
     private float generationAmplitude;
+    private float? originalScaleY;
+    private float heightScale = 1f;
     private bool hasRidgeMap;
     private TerrainVisualization activeVisualization;
     private TerrainVisualizationContext visualizationContext;
@@ -117,6 +119,18 @@ public class Chunk : MonoBehaviour
         ApplyVisualization(previousVisualization);
     }
 
+    public void SetPresetHeight(float scale)
+    {
+        if (heightScale == scale) return;
+        Vector3 size = transform.localScale;
+        originalScaleY ??= size.y;
+        heightScale = scale;
+        size.y = originalScaleY.Value * scale;
+        transform.localScale = size;
+        // The collider follows the transform. Refresh slope colors and shader amplitude.
+        if (activeVisualization != null) ApplyVisualization(activeVisualization);
+    }
+
     public void ApplyVisualization(TerrainVisualization visualization)
     {
         ReleaseVisualization();
@@ -125,7 +139,7 @@ public class Chunk : MonoBehaviour
         if (visualizationContext == null)
         {
             visualizationContext = new TerrainVisualizationContext(
-                generatedMesh, GetComponent<Renderer>(), transform, generationAmplitude, hasRidgeMap);
+                generatedMesh, GetComponent<Renderer>(), transform, generationAmplitude, hasRidgeMap, heightScale);
         }
         activeVisualization = visualization;
         try

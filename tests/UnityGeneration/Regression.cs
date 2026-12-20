@@ -232,7 +232,8 @@ static class Program
         foreach (bool dispose in new[] { false, true })
         {
             MonoBehaviour.DisposeOnStop = dispose;
-            foreach (var type in Enum.GetValues<TerrainGen.GeneratorType>())
+            // GraphPreset uses the real shared loader and is covered in NativeSmoke.
+            foreach (var type in Enum.GetValues<TerrainGen.GeneratorType>().Where(t => t != TerrainGen.GeneratorType.GraphPreset))
                 foreach (bool cache in new[] { false, true })
                     foreach (int workers in new[] { 0, 3 }) Snapshot(type, cache, workers);
             Restart(false); Restart(true); SlowCleanup(); BoundedQueueAndCancellation();

@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/HeightmapGenAPI.cs" />
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainGenerationSession.cs" />
+    <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainPreset.cs" />
     <Compile Include="NativeSmoke.cs" />
   </ItemGroup>
 </Project>

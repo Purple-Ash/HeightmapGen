@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "bp",
+      "type": "bp",
+      "params": {
+        "model": "best_step6126.onnx",
+        "seed": 0,
+        "amplitude": 1
+      },
+      "x": 60,
+      "y": 60,
+      "inputs": {},
+      "ports": {}
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "params": {},
+      "inputs": {
+        "source": "bp"
+      },
+      "x": 380,
+      "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 512,
+    "chunks_x": 4,
+    "chunks_y": 4,
+    "start_x": -1,
+    "start_y": -1,
+    "workers": 4,
+    "ridge": false
+  }
+}

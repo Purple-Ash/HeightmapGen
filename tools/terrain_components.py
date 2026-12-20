@@ -81,6 +81,8 @@ def sockets(kind):
 
 
 def group(kind):
+    if kind in ("hydraulic_erosion", "model_erosion", "bp", "blender"):
+        return "Chunk processing"
     if kind in COMPONENTS:
         return COMPONENTS[kind]["group"]
     if kind in ORIGINAL_OUTPUTS:

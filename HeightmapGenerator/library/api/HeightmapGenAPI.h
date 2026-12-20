@@ -197,7 +197,19 @@ struct GeneratorRequirements {
 	int32_t resolution = 0;
 };
 
+struct TerrainPresetGrid {
+    int32_t resolution, chunksX, chunksY, startX, startY, ridge, blendRadius, samplingRadius;
+};
+
 extern "C" {
+    // All strings are UTF-8. Use one fresh context per preset. Destroy the
+    // output, then the context (which owns the intermediate nodes).
+    HG_API bool readTerrainPresetGrid(const char* json, TerrainPresetGrid* grid, char* error, int32_t capacity);
+    HG_API Generator createTerrainPreset(Context ctx, const char* json, const char* modelDirectory,
+        int32_t resolution, bool ridge, bool cacheable, char* error, int32_t capacity);
+    HG_API bool readTerrainPresetChunk(Generator output, int32_t x, int32_t y,
+        float* buffer, int32_t length, char* error, int32_t capacity);
+
 	HG_API const char* smokeTest(const char* data);
 
 	HG_API Context createContext(int32_t workerCount);

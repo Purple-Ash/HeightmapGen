@@ -8,6 +8,8 @@ from ctypes import wintypes as W
 import math
 import tkinter as tk
 
+from terrain_mesh_preview import view_radius
+
 
 class PixelFormatDescriptor(C.Structure):
     _fields_ = [
@@ -76,11 +78,23 @@ class TerrainGLView:
         self.gl.glEnable(0x0B71)  # GL_DEPTH_TEST
         self.gl.glDepthFunc(0x0203)  # GL_LEQUAL
         self.gl.glShadeModel(0x1D01)  # GL_SMOOTH
+        # Transform normals along with the scaled mesh so lighting follows
+        # changes in relief without rebuilding the vertex buffers.
+        self.gl.glEnable(0x0B50)  # GL_LIGHTING
+        self.gl.glEnable(0x4000)  # GL_LIGHT0
+        self.gl.glEnable(0x0B57)  # GL_COLOR_MATERIAL
+        self.gl.glEnable(0x0BA1)  # GL_NORMALIZE
+        self.gl.glLightModelfv(0x0B53, (C.c_float * 4)(0.46, 0.46, 0.46, 1))
+        self.gl.glLightfv(0x4000, 0x1201, (C.c_float * 4)(0.54, 0.54, 0.54, 1))
+        self._light = (C.c_float * 4)(-0.45, 0.82, -0.35, 0)
+        self.span = 0.0
         self.vertices: array | None = None
         self.colors: array | None = None
+        self.normals: array | None = None
         self.indices: array | None = None
         self._vertex_buffer = None
         self._color_buffer = None
+        self._normal_buffer = None
         self._index_buffer = None
         widget.bind("<Destroy>", self._on_destroy, add="+")
 
@@ -93,8 +107,11 @@ class TerrainGLView:
             ("glViewport", [C.c_int, C.c_int, C.c_int, C.c_int]),
             ("glMatrixMode", [C.c_uint]), ("glLoadIdentity", []),
             ("glOrtho", [C.c_double] * 6),
-            ("glTranslatef", [C.c_float] * 3),
+            ("glScalef", [C.c_float] * 3),
             ("glRotatef", [C.c_float] * 4),
+            ("glLightModelfv", [C.c_uint, C.POINTER(C.c_float)]),
+            ("glLightfv", [C.c_uint, C.c_uint, C.POINTER(C.c_float)]),
+            ("glNormalPointer", [C.c_uint, C.c_int, C.c_void_p]),
             ("glEnableClientState", [C.c_uint]),
             ("glVertexPointer", [C.c_int, C.c_uint, C.c_int, C.c_void_p]),
             ("glColorPointer", [C.c_int, C.c_uint, C.c_int, C.c_void_p]),
@@ -117,41 +134,41 @@ class TerrainGLView:
             self.hdc = None
 
     def clear_mesh(self) -> None:
-        self.vertices = self.colors = self.indices = None
-        self._vertex_buffer = self._color_buffer = self._index_buffer = None
+        self.vertices = self.colors = self.indices = self.normals = None
+        self._vertex_buffer = self._color_buffer = self._index_buffer = self._normal_buffer = None
 
     @staticmethod
     def prepare_height_grid(width: int, height: int,
-                            heights: array) -> tuple[array, array, array]:
+                            heights: array) -> tuple[array, array, array, array, float]:
         if width < 2 or height < 2 or len(heights) != width * height:
             raise ValueError("Invalid terrain preview grid")
         minimum, maximum = min(heights), max(heights)
         span = maximum - minimum
-        normalized = [(value - minimum) / span if span > 0 else 0.5 for value in heights]
+        midpoint = (minimum + maximum) * 0.5
         step = 2.0 / max(width - 1, height - 1)
         x_offset = (width - 1) * 0.5
         z_offset = (height - 1) * 0.5
         vertices = array("f")
         colors = array("f")
-        light = (-0.45, 0.82, -0.35)
+        normals = array("f")
         for row in range(height):
             for col in range(width):
                 index = row * width + col
-                altitude = normalized[index]
-                vertices.extend(((col - x_offset) * step, altitude * 0.95,
+                vertices.extend(((col - x_offset) * step, heights[index] - midpoint,
                                  (row - z_offset) * step))
-                left = normalized[row * width + max(0, col - 1)]
-                right = normalized[row * width + min(width - 1, col + 1)]
-                up = normalized[max(0, row - 1) * width + col]
-                down = normalized[min(height - 1, row + 1) * width + col]
-                dx = (right - left) * 0.95 / (2 * step)
-                dz = (down - up) * 0.95 / (2 * step)
-                length = math.sqrt(dx * dx + dz * dz + 1.0)
-                lighting = max(0.0, (-dx * light[0] + light[1] - dz * light[2]) / length)
-                shade = 0.46 + 0.54 * lighting
-                colors.extend((min(1.0, (79 + 139 * altitude) * shade / 255),
-                               min(1.0, (94 + 126 * altitude) * shade / 255),
-                               min(1.0, (84 + 136 * altitude) * shade / 255)))
+                left = heights[index - 1] if col else heights[index]
+                right = heights[index + 1] if col + 1 < width else heights[index]
+                up = heights[index - width] if row else heights[index]
+                down = heights[index + width] if row + 1 < height else heights[index]
+                dx = (right - left) / (2 * step if 0 < col < width - 1 else step)
+                dz = (down - up) / (2 * step if 0 < row < height - 1 else step)
+                length = math.hypot(dx, 1.0, dz)
+                normals.extend((-dx / length, 1.0 / length, -dz / length))
+                # Only the color palette saturates. Geometry uses the full height.
+                altitude = min(1.0, max(0.0, heights[index]))
+                colors.extend(((79 + 139 * altitude) / 255,
+                               (94 + 126 * altitude) / 255,
+                               (84 + 136 * altitude) / 255))
         indices = array("I")
         for row in range(height - 1):
             for col in range(width - 1):
@@ -166,26 +183,28 @@ class TerrainGLView:
         boundary.extend(row * width for row in range(height - 2, 0, -1))
         bottom_index = width * height
         for index in boundary:
-            vertices.extend((vertices[3 * index], -0.07, vertices[3 * index + 2]))
+            vertices.extend((vertices[3 * index], -0.55 * span, vertices[3 * index + 2]))
+            normals.extend((0.0, 1.0, 0.0))
             colors.extend((0.27, 0.31, 0.29))
         for edge in range(len(boundary)):
             next_edge = (edge + 1) % len(boundary)
             a, b = boundary[edge], boundary[next_edge]
             c, d = bottom_index + edge, bottom_index + next_edge
             indices.extend((a, b, c, b, d, c))
-        return vertices, colors, indices
+        return vertices, colors, indices, normals, span
 
     def set_height_grid(self, width: int, height: int, heights: array) -> None:
         self.set_prepared_mesh(self.prepare_height_grid(width, height, heights))
 
-    def set_prepared_mesh(self, prepared: tuple[array, array, array]) -> None:
-        self.vertices, self.colors, self.indices = prepared
-        vertices, colors, indices = prepared
+    def set_prepared_mesh(self, prepared: tuple[array, array, array, array, float]) -> None:
+        self.vertices, self.colors, self.indices, self.normals, self.span = prepared
+        vertices, colors, indices, normals, _ = prepared
         self._vertex_buffer = (C.c_float * len(vertices)).from_buffer(vertices)
         self._color_buffer = (C.c_float * len(colors)).from_buffer(colors)
+        self._normal_buffer = (C.c_float * len(normals)).from_buffer(normals)
         self._index_buffer = (C.c_uint * len(indices)).from_buffer(indices)
 
-    def render(self, angle: float) -> None:
+    def render(self, angle: float, vertical_scale: float = 1.0) -> None:
         if not self.context or not self.gl.wglMakeCurrent(self.hdc, self.context):
             return
         width = max(1, self.widget.winfo_width())
@@ -197,15 +216,19 @@ class TerrainGLView:
         if self.indices:
             gl.glMatrixMode(0x1701)  # projection
             gl.glLoadIdentity()
-            gl.glOrtho(-1.65, 1.65, -1.65, 1.65, -10.0, 10.0)
+            radius = view_radius(self.span * vertical_scale)
+            gl.glOrtho(-radius, radius, -radius, radius, -3 * radius, 3 * radius)
             gl.glMatrixMode(0x1700)  # modelview
             gl.glLoadIdentity()
-            gl.glTranslatef(0.0, -0.10, -3.0)
             gl.glRotatef(38.0, 1.0, 0.0, 0.0)
             gl.glRotatef(math.degrees(angle), 0.0, 1.0, 0.0)
+            gl.glLightfv(0x4000, 0x1203, self._light)  # GL_POSITION
+            gl.glScalef(1.0, vertical_scale, 1.0)
             gl.glEnableClientState(0x8074)  # vertex array
+            gl.glEnableClientState(0x8075)  # normal array
             gl.glEnableClientState(0x8076)  # color array
             gl.glVertexPointer(3, 0x1406, 0, C.cast(self._vertex_buffer, C.c_void_p))
+            gl.glNormalPointer(0x1406, 0, C.cast(self._normal_buffer, C.c_void_p))
             gl.glColorPointer(3, 0x1406, 0, C.cast(self._color_buffer, C.c_void_p))
             gl.glDrawElements(0x0004, len(self.indices), 0x1405,
                               C.cast(self._index_buffer, C.c_void_p))

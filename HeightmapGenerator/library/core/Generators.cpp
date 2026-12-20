@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <span>
 
@@ -92,7 +93,13 @@ void GeneratorImpl::runChunkJob(Vec2Int pos, std::shared_ptr<ChunkData> chunk, b
 
 	std::vector<float> generated(size_t(settings.resolution) * settings.resolution * getOutputStride());
 	if (!drain.load(std::memory_order_relaxed)) {
-		generateChunkData(pos, generated.data());
+		// Inference failures must still publish completion and wake consumers.
+		// The checked preset API rejects non-finite data before mesh upload.
+		try {
+			generateChunkData(pos, generated.data());
+		} catch (...) {
+			std::fill(generated.begin(), generated.end(), std::numeric_limits<float>::quiet_NaN());
+		}
 	}
 	{
 		std::lock_guard lock(dataMutex);

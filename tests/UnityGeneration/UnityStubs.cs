@@ -71,6 +71,7 @@ namespace UnityEngine.InputSystem
 }
 public class Chunk
 {
+    public void SetPresetHeight(float scale) { }
     public static readonly List<(int Size, float Scale, float Amplitude, int Stride)> Meshes = new();
     public void generateMesh(float[] data, int x, int y, float scale, float amplitude,
         int stride = 1, uint layerMask = 0)

@@ -15,8 +15,9 @@ from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from terrain_graph import (SPECS, example_graph, export_png, render_node_preview,
-                           sample_height_grid, validate_graph)
+from terrain_block_help import BLOCK_HELP
+from terrain_graph import (SPECS, CHUNK_TYPES, MODEL_DIR, example_graph, export_png, render_node_preview,
+                           sample_height_grid, validate_graph, chunk_nodes, render_chunk_thumbnail)
 from terrain_mesh_preview import TerrainMesh
 from terrain_components import group, sockets
 if os.name == "nt":
@@ -61,6 +62,7 @@ class Editor(tk.Tk):
         self.graph = example_graph()
         self.graph_path: Path | None = None
         self.selected: str | None = None
+        self._help_node: str | None = None
         self.dragging: tuple[str, float, float] | None = None
         self.connecting: str | None = None
         self.connecting_port = ""
@@ -76,6 +78,7 @@ class Editor(tk.Tk):
         self.gl_view = None
         self.terrain_photo: ImageTk.PhotoImage | None = None
         self.terrain_angle = 0.3
+        self.vertical_scale = 1.0
         self._terrain_frame_time = time.monotonic()
         self._terrain_size = 0
         self._terrain_results: queue.Queue = queue.Queue()
@@ -89,6 +92,7 @@ class Editor(tk.Tk):
         self.node_preview_errors: dict[str, str] = {}
         self._preview_results: queue.Queue = queue.Queue()
         self._preview_generation = 0
+        self._manual_thumbnails = False
         self._preview_busy = False
         self._preview_pending = False
         self._preview_timer: str | None = None
@@ -96,7 +100,7 @@ class Editor(tk.Tk):
         self._create_widgets()
         self._load_export_settings()
         for key in ("resolution", "chunks_x", "chunks_y", "start_x", "start_y", "workers"):
-            self.export_vars[key].trace_add("write", lambda *_: self.schedule_terrain_grid())
+            self.export_vars[key].trace_add("write", lambda *_: self.schedule_previews())
         self.redraw()
         self.select(self.graph["output"])
         self.schedule_previews()
@@ -109,11 +113,13 @@ class Editor(tk.Tk):
         toolbar.pack(side=tk.TOP, fill=tk.X)
         self.add_button = ttk.Button(toolbar, text="Add block...", command=self._toolbar_add_menu)
         self.add_button.pack(side=tk.LEFT)
-        ttk.Button(toolbar, text="Refresh previews", command=self.schedule_previews).pack(
+        ttk.Button(toolbar, text="Refresh previews", command=self.refresh_previews).pack(
             side=tk.LEFT, padx=(8, 0))
         ttk.Separator(toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10)
         ttk.Button(toolbar, text="New", command=self.new_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Open", command=self.open_graph).pack(side=tk.LEFT, padx=3)
+        ttk.Button(toolbar, text="Save to Unity", command=lambda: self.save_graph(as_new=True, unity=True)).pack(
+            side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Fit graph", command=self.fit_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Save", command=self.save_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Save as", command=lambda: self.save_graph(as_new=True)).pack(side=tk.LEFT, padx=3)
@@ -144,13 +150,28 @@ class Editor(tk.Tk):
         self.canvas.bind("<MouseWheel>", self.on_mouse_wheel)
         self.canvas.bind("<Button-4>", lambda event: self._zoom_at(event, 1.2))
         self.canvas.bind("<Button-5>", lambda event: self._zoom_at(event, 1 / 1.2))
+        self.canvas.bind("<Configure>", self._hide_block_help)
+        self.bind("<ButtonPress>", self._hide_block_help)
+        self.bind("<Escape>", self._hide_block_help)
         self.bind("<KeyPress-space>", self.on_space_press)
         self.bind("<KeyRelease-space>", self.on_space_release)
         self.canvas.bind("<Delete>", self.delete_selected)
         self.bind("<MouseWheel>", self._on_settings_wheel)
+        # A child widget stays readable at any zoom and survives thumbnail redraws.
+        self.help_card = tk.Frame(self.canvas, bg="#182338", padx=12, pady=10)
+        self.help_title = tk.Label(self.help_card, bg="#182338", fg="#ffffff",
+                                   font=("Segoe UI", 10, "bold"), anchor="w")
+        self.help_title.pack(fill=tk.X)
+        self.help_text = tk.Label(self.help_card, bg="#182338", fg="#e7edf5",
+                                  font=("Segoe UI", 10), justify=tk.LEFT, anchor="w")
+        self.help_text.pack(fill=tk.X, pady=(3, 0))
+        self.help_equation = tk.Label(self.help_card, bg="#263752", fg="#c5ecff",
+                                      font=("Cambria", 12), justify=tk.LEFT, anchor="w",
+                                      padx=8, pady=5)
+        self.help_equation.pack(fill=tk.X, pady=(7, 0))
         self.add_menu = tk.Menu(self.canvas, tearoff=False)
         categories = {}
-        for title in ("Noise", "Terrain", "Coordinates", "Math", "Terrain components", "Output"):
+        for title in ("Noise", "Terrain", "Coordinates", "Math", "Terrain components", "Chunk processing", "Output"):
             categories[title] = tk.Menu(self.add_menu, tearoff=False)
             self.add_menu.add_cascade(label=title, menu=categories[title])
         for kind, spec in SPECS.items():
@@ -159,7 +180,7 @@ class Editor(tk.Tk):
                     label=spec["title"], command=lambda kind=kind: self.add_node(kind, self._context_world))
 
         panel = ttk.Frame(panes, padding=8)
-        panes.add(panel, weight=2)
+        panes.add(panel, weight=1)
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(0, weight=1)
         panel.bind("<Configure>", self._on_panel_resize)
@@ -193,10 +214,26 @@ class Editor(tk.Tk):
         self.status_label = ttk.Label(self.settings_body, textvariable=self.status,
                                       wraplength=300)
         self.status_label.pack(fill=tk.X, pady=10)
+        # Keep the viewer controls outside the scrolling block inspector.
+        controls = ttk.Frame(panel)
+        controls.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        controls.columnconfigure(1, weight=1)
+        ttk.Label(controls, text="Vertical scale").grid(row=0, column=0)
+        self.scale_position = tk.DoubleVar(value=0.0)
+        ttk.Scale(controls, from_=-1.0, to=1.0, variable=self.scale_position,
+                  command=self._slide_vertical_scale).grid(row=0, column=1, sticky="ew", padx=8)
+        self.scale_text = tk.StringVar(value="1.0")
+        scale_entry = ttk.Entry(controls, width=8, textvariable=self.scale_text)
+        scale_entry.grid(row=0, column=2)
+        self.scale_text.trace_add("write", self._edit_vertical_scale)
+        scale_entry.bind("<Return>", self._finish_vertical_scale)
+        scale_entry.bind("<FocusOut>", self._finish_vertical_scale)
+        ttk.Button(controls, text="Reset", width=6,
+                   command=lambda: self.scale_text.set("1.0")).grid(row=0, column=3, padx=(6, 0))
         self.terrain_view = tk.Canvas(panel, width=380, height=380,
                                       bg="#eef1f5", highlightthickness=1,
                                       highlightbackground="#d8dde3")
-        self.terrain_view.grid(row=1, column=0, sticky="se", pady=(8, 0))
+        self.terrain_view.grid(row=2, column=0, sticky="se", pady=(8, 0))
         self.terrain_view.create_text(190, 190, text="Generating terrain preview...",
                                       fill="#687381", font=("Segoe UI", 11))
 
@@ -218,10 +255,25 @@ class Editor(tk.Tk):
                 self.gl_view = None
             self.status.set(f"Using software 3D preview: {error}")
 
-    def schedule_terrain_grid(self) -> None:
+    def refresh_previews(self) -> None:
+        if self.apply_params():
+            self.schedule_previews(terrain=False, manual=True)
+            self.schedule_terrain_grid(manual=True)
+
+    def schedule_terrain_grid(self, manual=False) -> None:
         self._terrain_generation += 1
         if self._terrain_timer is not None:
             self.after_cancel(self._terrain_timer)
+        self._terrain_timer = None
+        self._terrain_pending = False
+        if not manual and self.graph["output"] in chunk_nodes(self.graph["nodes"]):
+            self.terrain_grid = None
+            self.terrain_mesh = None
+            if self.gl_view is not None:
+                self.gl_view.clear_mesh()
+            self.status.set("Click Refresh previews to update the chunk thumbnails and 3D mesh.")
+            self._draw_terrain_view()
+            return
         self._terrain_timer = self.after(350, self._start_terrain_grid)
 
     def _start_terrain_grid(self) -> None:
@@ -280,12 +332,29 @@ class Editor(tk.Tk):
                     self.terrain_mesh = TerrainMesh.from_image(image)
                 self.status.set(f"3D mesh: {width} × {height} vertices")
             self._draw_terrain_view()
-        if self._terrain_pending or generation != self._terrain_generation:
+        if self._terrain_pending:
             self._terrain_pending = False
             self._start_terrain_grid()
 
+    def _slide_vertical_scale(self, position: str) -> None:
+        # Logarithmic slider from 0.1 to 10, centered on 1.
+        self.scale_text.set(f"{10 ** float(position):.3g}")
+
+    def _edit_vertical_scale(self, *_args) -> None:
+        try:
+            value = float(self.scale_text.get())
+        except ValueError:
+            return
+        if 0.001 <= value <= 10000:
+            self.vertical_scale = value
+            self.scale_position.set(max(-1.0, min(1.0, math.log10(value))))
+            # The next animation frame picks it up without resampling the graph.
+
+    def _finish_vertical_scale(self, _event: tk.Event) -> None:
+        self.scale_text.set(str(self.vertical_scale))
+
     def _on_panel_resize(self, event: tk.Event) -> None:
-        side = max(160, min(event.width - 18, event.height - 120))
+        side = max(160, min(event.width - 18, event.height - 155))
         if side != self._terrain_size:
             self._terrain_size = side
             self.terrain_view.configure(width=side, height=side)
@@ -310,7 +379,7 @@ class Editor(tk.Tk):
         if not hasattr(self, "terrain_view"):
             return
         if self.gl_view is not None:
-            self.gl_view.render(self.terrain_angle)
+            self.gl_view.render(self.terrain_angle, self.vertical_scale)
             return
         side = self._terrain_size or min(self.terrain_view.winfo_width(),
                                          self.terrain_view.winfo_height())
@@ -318,15 +387,13 @@ class Editor(tk.Tk):
             return
         self.terrain_view.delete("all")
         if self.terrain_mesh is None:
-            message = ("Connect a generator to Output" if
-                       self.graph["output"] in self.node_preview_errors else
-                       "Generating terrain preview...")
+            message = self.node_preview_errors.get(self.graph["output"], "Generating terrain preview...")
             self.terrain_view.create_text(side / 2, side / 2, text=message,
                                           width=side - 24, fill="#687381",
                                           font=("Segoe UI", 11))
             return
         self.terrain_photo = ImageTk.PhotoImage(
-            self.terrain_mesh.render(side, self.terrain_angle))
+            self.terrain_mesh.render(side, self.terrain_angle, self.vertical_scale))
         self.terrain_view.create_image(0, 0, image=self.terrain_photo, anchor="nw")
 
     def _animate_terrain(self) -> None:
@@ -351,6 +418,7 @@ class Editor(tk.Tk):
         self.redraw()
 
     def fit_graph(self) -> None:
+        self._hide_block_help()
         nodes = self.graph["nodes"]
         left, top = min(n["x"] for n in nodes), min(n["y"] for n in nodes)
         right = max(n["x"] + NODE_WIDTH for n in nodes)
@@ -392,6 +460,67 @@ class Editor(tk.Tk):
     def _input_pos(self, node: dict, port: str) -> tuple[float, float]:
         index = SPECS[node["type"]]["inputs"].index(port)
         return float(node["x"]), float(node["y"] + 58 + index * PORT_GAP)
+
+    def _draw_header(self, node: dict) -> None:
+        c = self.canvas
+        x, y, nid = node["x"], node["y"], node["id"]
+        tag = f"node:{nid}"
+        c.create_rectangle(x + 2, y + 2, x + NODE_WIDTH - 2, y + 47,
+                           fill="#e7edf5", outline="", tags=(tag,))
+        radius = max(12, 5 / self.zoom)
+        cx = x + NODE_WIDTH - radius - max(8, 3 / self.zoom)
+        cy = y + max(23, radius + 3)
+        compact = self.zoom < 0.42
+
+        def label(text, offset, color, size, weight):
+            font = ("Segoe UI", max(4, round(size * self.zoom)), weight)
+            item = c.create_text(x + 10, y + offset, text=text, anchor="w", fill=color,
+                                 font=font, tags=(tag,))
+            # Canvas scaling moves text anchors but leaves glyph sizes unchanged.
+            limit = round(x + 10 + (cx - radius - x - 10) * self.zoom) - 4
+            if c.bbox(item)[2] > limit:
+                limit -= int(c.tk.call("font", "measure", font, "…"))
+                end = c.index(item, f"@{limit},{round(y + offset)}")
+                c.itemconfigure(item, text=text[:end] + "…")
+
+        label(SPECS[node["type"]]["title"], 23 if compact else 13, "#182338", 10, "bold")
+        if not compact:
+            label(nid, 34, "#626b78", 9, "normal")
+        tags = (f"help:{nid}", tag)
+        c.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
+                      fill="#ffffff", outline="#637895", activeoutline="#205baa", tags=tags)
+        c.create_text(cx, cy, text="?", fill="#304e75", activefill="#205baa",
+                      font=("Segoe UI", -max(8, round(16 * self.zoom)), "bold"), tags=tags)
+
+    def _hide_block_help(self, _event=None) -> None:
+        if self._help_node is not None:
+            self.help_card.place_forget()
+            self._help_node = None
+
+    def _toggle_block_help(self, nid: str) -> None:
+        previous = self._help_node
+        self._hide_block_help()
+        if previous == nid:
+            return
+        c = self.canvas
+        kind = self._node(nid)["type"]
+        description, equation = BLOCK_HELP[kind]
+        wrap = max(1, min(c.winfo_pixels("246p"), c.winfo_width() - 48))
+        self.help_title.configure(text=SPECS[kind]["title"])
+        self.help_text.configure(text=description, wraplength=wrap)
+        self.help_equation.configure(text=equation, wraplength=max(1, wrap - 16))
+        self.help_card.update_idletasks()
+        width, height = self.help_card.winfo_reqwidth(), self.help_card.winfo_reqheight()
+        # Prefer the space above the header so the sockets and preview stay visible.
+        left, top, right, bottom = c.bbox(f"help:{nid}")
+        x = (left + right - width) / 2 - c.canvasx(0)
+        y = top - c.canvasy(0) - height - 6
+        if y < 8:
+            x = left - c.canvasx(0)
+            y = bottom - c.canvasy(0) + 6
+        self.help_card.place(x=max(8, min(x, c.winfo_width() - width - 8)),
+                             y=max(8, min(y, c.winfo_height() - height - 8)))
+        self._help_node = nid
 
     def redraw(self) -> None:
         c = self.canvas
@@ -436,15 +565,6 @@ class Editor(tk.Tk):
             c.create_rectangle(x, y, x + NODE_WIDTH, y + h, fill="white",
                                outline=outline, width=3 if nid == self.selected else 2,
                                tags=(f"node:{nid}",))
-            c.create_rectangle(x + 2, y + 2, x + NODE_WIDTH - 2, y + 47,
-                               fill="#e7edf5", outline="", tags=(f"node:{nid}",))
-            compact = self.zoom < 0.42
-            c.create_text(x + 10, y + (23 if compact else 13), text=SPECS[node["type"]]["title"],
-                          anchor="w", fill="#182338", font=("Segoe UI", max(4, round(10 * self.zoom)), "bold"),
-                          tags=(f"node:{nid}",))
-            if not compact:
-                c.create_text(x + 10, y + 34, text=nid, anchor="w", fill="#626b78",
-                              font=("Segoe UI", max(4, round(9 * self.zoom))), tags=(f"node:{nid}",))
             for pin in sockets(node["type"]):
                 ox, oy = self._output_pos(node, pin)
                 color = self._wire_color(pin)
@@ -477,6 +597,7 @@ class Editor(tk.Tk):
                               text=label, width=(PREVIEW_SIZE - 10) * self.zoom, justify="center",
                               fill="#777e89", font=("Segoe UI", max(4, round(9 * self.zoom))),
                               tags=(f"node:{nid}",))
+            self._draw_header(node)
         c.scale("all", 0, 0, self.zoom, self.zoom)
 
     @staticmethod
@@ -523,6 +644,7 @@ class Editor(tk.Tk):
         return "break"
 
     def _zoom_at(self, event: tk.Event, factor: float) -> str:
+        self._hide_block_help()
         old_zoom = self.zoom
         new_zoom = max(MIN_ZOOM, min(MAX_ZOOM, old_zoom * factor))
         if abs(new_zoom - old_zoom) < 1e-9:
@@ -545,9 +667,16 @@ class Editor(tk.Tk):
                     return tag[len(prefix):]
         return None
 
-    def schedule_previews(self, terrain=True) -> None:
+    def schedule_previews(self, terrain=True, manual=False) -> None:
         if terrain:
             self.schedule_terrain_grid()
+        if terrain or manual:
+            self._manual_thumbnails = manual
+            for key in chunk_nodes(self.graph["nodes"]):
+                self.node_previews.pop(key, None)
+                self.node_photos.pop(key, None)
+                self.node_preview_errors[key] = "Rendering..." if manual else "Click Refresh previews"
+            self.redraw()
         self._preview_generation += 1
         if self._preview_timer is not None:
             self.after_cancel(self._preview_timer)
@@ -565,6 +694,12 @@ class Editor(tk.Tk):
         snapshot = copy.deepcopy(self.graph)
         images = self.node_previews.copy() if only else {}
         errors = self.node_preview_errors.copy() if only else {}
+        chunk_ids = chunk_nodes(snapshot["nodes"])
+        manual = self._manual_thumbnails
+        try:
+            resolution = int(self.export_vars["resolution"].get())
+        except ValueError:
+            resolution = 0
         try:
             start_x = int(self.export_vars["start_x"].get())
             start_y = int(self.export_vars["start_y"].get())
@@ -572,12 +707,27 @@ class Editor(tk.Tk):
             start_x = start_y = 0
 
         def work() -> None:
+            thumbnails = {}
             for node in snapshot["nodes"]:
+                if generation != self._preview_generation:
+                    break
                 if only and node["id"] != only:
                     continue
                 images.pop(node["id"], None)
                 errors.pop(node["id"], None)
                 try:
+                    if node["id"] in chunk_ids:
+                        if not manual:
+                            errors[node["id"]] = "Click Refresh previews"
+                            continue
+                        # Output aliases its source. Sample the same chunk only once.
+                        key = node["inputs"]["source"] if node["type"] == "output" else node["id"]
+                        signed = node.get("signed_preview", False)
+                        if (key, signed) not in thumbnails:
+                            thumbnails[key, signed] = render_chunk_thumbnail(
+                                snapshot, key, resolution, start_x, start_y, signed)
+                        images[node["id"]] = thumbnails[key, signed]
+                        continue
                     images[node["id"]] = render_node_preview(
                         snapshot, node["id"], start_x=start_x, start_y=start_y,
                         channel=node.get("preview"), signed=node.get("signed_preview", False))
@@ -605,11 +755,15 @@ class Editor(tk.Tk):
             self._preview_pending = False
             self._start_previews()
 
-    def on_press(self, event: tk.Event) -> None:
+    def on_press(self, event: tk.Event) -> str | None:
         self.canvas.focus_set()
         if self.space_down:
             self.on_pan_press(event)
             return
+        for tag in self.canvas.gettags("current"):
+            if tag.startswith("help:"):
+                self._toggle_block_help(tag.removeprefix("help:"))
+                return "break"
         x, y = self._canvas_xy(event)
         out = self._tag_at(x, y, "out:")
         if out:
@@ -653,6 +807,16 @@ class Editor(tk.Tk):
                 node_id, port = target.split(":", 1)
                 if node_id != self.connecting and not self._depends_on(self.connecting, node_id):
                     node = self._node(node_id)
+                    proposed = {**node.get("inputs", {}), port: self.connecting}
+                    try:
+                        # Changing a math input can invalidate a distant warp or gradient.
+                        chunk_nodes([{**n, "inputs": proposed} if n is node else n
+                                     for n in self.graph["nodes"]])
+                    except ValueError as error:
+                        self.status.set(str(error))
+                        self.connecting = None
+                        self.redraw()
+                        return
                     node.setdefault("inputs", {})[port] = self.connecting
                     node.setdefault("ports", {})[port] = self.connecting_port
                     self.schedule_previews()
@@ -703,6 +867,7 @@ class Editor(tk.Tk):
             self.add_menu.grab_release()
 
     def select(self, node_id: str | None) -> None:
+        self._hide_block_help()
         self.selected = node_id
         for child in self.inspector_body.winfo_children():
             child.destroy()
@@ -721,6 +886,9 @@ class Editor(tk.Tk):
             self.redraw()
             return
         preview = ttk.Frame(self.inspector_body)
+        if node_id in chunk_nodes(self.graph["nodes"]):
+            ttk.Label(self.inspector_body, text="Refresh previews samples the first chunk at the Output resolution.",
+                      wraplength=265).pack(anchor="w", pady=5)
         preview.pack(fill=tk.X, pady=(0, 6))
         ttk.Label(preview, text="Preview").pack(side=tk.LEFT)
         channel = tk.StringVar(value=node.get("preview") or "Automatic")
@@ -746,6 +914,13 @@ class Editor(tk.Tk):
             if isinstance(value, bool):
                 var = tk.BooleanVar(value=value)
                 ttk.Checkbutton(row, variable=var).pack(side=tk.LEFT)
+            elif key == "model":
+                var = tk.StringVar(value=str(value))
+                models = sorted(p.name for p in MODEL_DIR.glob("*.onnx"))
+                ttk.Combobox(row, textvariable=var, values=models, width=16).pack(
+                    side=tk.LEFT, fill=tk.X, expand=True)
+                ttk.Label(self.inspector_body, text="Use an ONNX filename in Unity Assets/StreamingAssets. "
+                          "Match the Output resolution to the model.", wraplength=265).pack(anchor="w")
             elif key == "operation":
                 var = tk.StringVar(value=str(value))
                 ttk.Combobox(row, textvariable=var, values=("add", "multiply", "mix"),
@@ -820,6 +995,8 @@ class Editor(tk.Tk):
         x, y = position if position is not None else (
             round(self.canvas.canvasx(70) / self.zoom),
             round(self.canvas.canvasy(70) / self.zoom))
+        if kind in CHUNK_TYPES:
+            self.graph["version"] = 2
         self.graph["nodes"].append({"id": node_id, "type": kind, "x": x, "y": y,
                                      "params": copy.deepcopy(SPECS[kind]["params"]), "inputs": {}})
         self.select(node_id)
@@ -882,7 +1059,7 @@ class Editor(tk.Tk):
         except (OSError, ValueError, KeyError) as error:
             messagebox.showerror("Could not open graph", str(error))
 
-    def save_graph(self, as_new: bool = False) -> None:
+    def save_graph(self, as_new: bool = False, unity: bool = False) -> None:
         try:
             if not self.apply_params():
                 return
@@ -890,12 +1067,17 @@ class Editor(tk.Tk):
             validate_graph(self.graph)
             path = self.graph_path
             if as_new or path is None:
-                chosen = filedialog.asksaveasfilename(defaultextension=".json",
+                options = {}
+                if unity:
+                    presets = MODEL_DIR / "Presets"
+                    presets.mkdir(parents=True, exist_ok=True)
+                    options = dict(initialdir=str(presets), initialfile=path.name if path else "custom.terrain.json")
+                chosen = filedialog.asksaveasfilename(defaultextension=".json", **options,
                     filetypes=[("Terrain graph", "*.json")])
                 if not chosen:
                     return
                 path = Path(chosen)
-            path.write_text(json.dumps(self.graph, indent=2), encoding="utf-8")
+            path.write_text(json.dumps(self.graph, indent=2, allow_nan=False), encoding="utf-8")
             self.graph_path = path
             self.status.set(f"Saved {path}")
         except (OSError, ValueError) as error:
@@ -920,6 +1102,8 @@ class Editor(tk.Tk):
             path = Path(str(self.export_vars["path"].get())).expanduser()
             if path.suffix.lower() != ".png":
                 path = path.with_suffix(".png")
+            if self.graph_path and path.with_suffix(".json").resolve() == self.graph_path.resolve():
+                raise ValueError("Choose a PNG name whose metadata will not overwrite the graph")
         except (ValueError, KeyError) as error:
             messagebox.showerror("Invalid graph or export settings", str(error))
             return

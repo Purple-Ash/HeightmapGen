@@ -35,9 +35,6 @@ public sealed class TerrainVisualizationController : MonoBehaviour
     private void Awake()
     {
         terrain = GetComponent<TerrainGen>();
-        ErosionLandscapeVisualization erosionLandscape = GetComponent<ErosionLandscapeVisualization>();
-        if (erosionLandscape == null) erosionLandscape = gameObject.AddComponent<ErosionLandscapeVisualization>();
-        if (!visualizations.Contains(erosionLandscape)) visualizations.Add(erosionLandscape);
         if (defaultVisualization < visualizations.Count)
         {
             SelectedVisualization = visualizations[Mathf.Max(0, defaultVisualization)];

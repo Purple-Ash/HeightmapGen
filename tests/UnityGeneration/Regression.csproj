@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainGen.cs" />
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainGenerationSession.cs" />
+    <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainPreset.cs" />
     <Compile Include="UnityStubs.cs" />
     <Compile Include="FakeNative.cs" />
     <Compile Include="Regression.cs" />

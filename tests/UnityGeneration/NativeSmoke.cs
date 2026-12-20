@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -10,7 +12,7 @@ public class TerrainGen
     public enum GeneratorType
     {
         HydraulicErosion, Perlin, BrownianNoise, BPGenerator, ModelErosion,
-        ErosionFilter, ErosionRidgeMap
+        JohansenErosionFilter, ErosionRidgeMap, GraphPreset, ErosionWithFilter
     }
 }
 
@@ -106,7 +108,107 @@ static class NativeSmoke
             session.Completion.GetAwaiter().GetResult();
         }
         Console.WriteLine($"PASS: {cases} native/managed output comparisons and 20 cancellation/drain cycles.");
+        FilteredErosion();
         InterleavedRidge();
+        Presets();
+    }
+
+    static void FilteredErosion()
+    {
+        float[] Generate(TerrainGen.GeneratorType type, int iterations, float strength, bool blend = false)
+        {
+            var settings = Settings(blend);
+            if (type != TerrainGen.GeneratorType.JohansenErosionFilter)
+                settings.requestedLayers = HeightmapGenAPI.RidgeMapLayer;
+            var filter = HeightmapGenAPI.ErosionFilterSettings.Default;
+            filter.strength = strength;
+            var erosion = Erosion();
+            erosion.numIterations = iterations;
+            erosion.padding = 5;
+            var blender = new HeightmapGenAPI.BlenderSettings { blendingRadius = 3, edgeSamplingRadius = 2 };
+            using var session = new TerrainGenerationSession(type, settings, erosion, default, default,
+                blend, blender, filter, 2, 1, blend ? 2 : 0);
+            var chunks = new Dictionary<int, float[]>();
+            var clock = Stopwatch.StartNew();
+            while (chunks.Count < 2)
+            {
+                if (session.TryTake(out var item))
+                {
+                    if (item.Stride != 1 || item.LayerMask != 0 || !item.Pixels.All(float.IsFinite))
+                        throw new Exception("Expected finite, height-only erosion output");
+                    chunks.Add(item.X, item.Pixels);
+                }
+                else if (session.Completion.IsFaulted) session.Completion.GetAwaiter().GetResult();
+                else Thread.Sleep(1);
+                if (clock.Elapsed.TotalSeconds > 20) throw new TimeoutException("Filtered erosion stalled");
+            }
+            session.Completion.GetAwaiter().GetResult();
+            if (blend)
+            {
+                int n = settings.resolution;
+                for (int i = 0; i < n; i++)
+                    if (Math.Abs(chunks[-1][(n - 1) * n + i] - chunks[0][i]) > 1e-6f)
+                        throw new Exception("Blended erosion seam");
+            }
+            return chunks[-1].Concat(chunks[0]).ToArray();
+        }
+
+        const TerrainGen.GeneratorType combined = TerrainGen.GeneratorType.ErosionWithFilter;
+        var hydraulic = Generate(TerrainGen.GeneratorType.HydraulicErosion, 2, 0);
+        var filtered = Generate(TerrainGen.GeneratorType.JohansenErosionFilter, 0, .37f);
+        var both = Generate(combined, 2, .37f);
+        if (!Generate(combined, 2, 0).SequenceEqual(hydraulic))
+            throw new Exception("Zero filter strength changed hydraulic erosion");
+        if (!Generate(combined, 0, .37f).SequenceEqual(filtered))
+            throw new Exception("Zero hydraulic iterations changed the Johansen filter");
+        if (both.SequenceEqual(hydraulic) || both.SequenceEqual(filtered) ||
+            both.SequenceEqual(Generate(combined, 2, .1f)) || both.SequenceEqual(Generate(combined, 1, .37f)))
+            throw new Exception("Combined erosion did not respect both sets of controls");
+        Generate(combined, 2, .37f, true);
+        Console.WriteLine("PASS: ErosionWithFilter without presets, individual controls, threaded blending and seam.");
+    }
+
+    static void Presets()
+    {
+        string streaming = Path.GetFullPath("HeightmapVisualizer/Assets/StreamingAssets");
+        foreach (var file in new[] { "01-base.terrain.json", "02-johansen.terrain.json",
+                                    "03-grenier.terrain.json", "04-hydraulic-blended.terrain.json",
+                                    "05-erosion-difference.terrain.json" })
+        {
+            var preset = new TerrainPreset(file, streaming);
+            var grid = preset.Window;
+            string reference = null;
+            foreach (var (cache, workers) in new[] { (false, 0), (true, 0), (true, 1), (true, 3) })
+            {
+                var settings = Settings(cache);
+                settings.resolution = grid.Resolution;
+                using var session = new TerrainGenerationSession(TerrainGen.GeneratorType.GraphPreset,
+                    settings, default, default, default, false, default, default,
+                    grid.Width, grid.Height, workers, preset);
+                var output = new Dictionary<(int, int), float[]>();
+                var clock = Stopwatch.StartNew();
+                while (true)
+                {
+                    if (session.TryTake(out var item)) output.Add((item.X, item.Y), item.Pixels);
+                    else if (session.Completion.IsCompleted)
+                    {
+                        while (session.TryTake(out item)) output.Add((item.X, item.Y), item.Pixels);
+                        break;
+                    }
+                    else Thread.Sleep(1);
+                    if (clock.Elapsed.TotalSeconds > 60) throw new TimeoutException("Preset stalled");
+                }
+                session.Completion.GetAwaiter().GetResult();
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                for (int y = grid.StartY; y < grid.StartY + grid.Height; y++)
+                for (int x = grid.StartX; x < grid.StartX + grid.Width; x++)
+                    hash.AppendData(MemoryMarshal.AsBytes(output[(x, y)].AsSpan()));
+                string value = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+                reference ??= value;
+                if (value != reference) throw new Exception($"Preset mismatch for {file} ({cache}/{workers})");
+            }
+            Console.WriteLine($"PASS: {Path.GetFileName(file)}: {reference}");
+        }
     }
 
     static void InterleavedRidge()

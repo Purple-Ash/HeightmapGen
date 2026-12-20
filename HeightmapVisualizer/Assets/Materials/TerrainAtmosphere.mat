@@ -29,15 +29,15 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Brightness: 0.663
-    - _Contrast: 1.01
-    - _DistanceFogDensity: 0.00225
-    - _DistanceFogOpacity: 0.85
-    - _DistanceFogStart: 124.6
-    - _GroundFogBaseHeight: 15
-    - _GroundFogDensity: 0.0065
-    - _GroundFogHeight: 5
-    - _GroundFogOpacity: 0.495
+    - _Brightness: 0.756
+    - _Contrast: 1
+    - _DistanceFogDensity: 0.0099
+    - _DistanceFogOpacity: 1
+    - _DistanceFogStart: 93.9
+    - _GroundFogBaseHeight: -0.65
+    - _GroundFogDensity: 0.0883
+    - _GroundFogHeight: 9.4
+    - _GroundFogOpacity: 1
     - _Saturation: 1.4
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}

@@ -1,14 +1,14 @@
 {
   "image": "E:\\STUDIA\\SEMESTR 8\\.Projekt Badawczy\\HeightmapGen\\HeightmapGen\\tools\\terrain.png",
-  "width": 253,
-  "height": 253,
-  "minimum": 0.23159675300121307,
-  "maximum": 0.8852493166923523,
+  "width": 511,
+  "height": 511,
+  "minimum": 0.0,
+  "maximum": 0.19600048661231995,
   "chunks_x": 2,
   "chunks_y": 2,
   "start_x": 0,
   "start_y": 0,
-  "chunk_resolution": 127,
-  "workers": 4,
+  "chunk_resolution": 256,
+  "workers": 8,
   "ridge_layer": false
 }

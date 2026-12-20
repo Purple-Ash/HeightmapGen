@@ -1,0 +1,22 @@
+{
+    "presets": [
+        "11-base.terrain.json",
+        "12-johansen.terrain.json",
+        "13-grenier.terrain.json"
+    ],
+    "width": 1920,
+    "height": 1080,
+    "spacing": 1.0,
+    "heightUnits": 42,
+    "pitch": 29,
+    "yaw": 30,
+    "distance": 195,
+    "targetHeight": 23,
+    "fieldOfView": 30,
+    "sunPitch": 27,
+    "sunYaw": 108,
+    "sunIntensity": 1.65,
+    "contextChunks": 2,
+    "hazeDensity": 0.0014,
+    "brightness": 0.91
+}

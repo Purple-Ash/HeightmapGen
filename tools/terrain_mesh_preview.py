@@ -6,11 +6,24 @@ import math
 from PIL import Image, ImageDraw
 
 
+def view_radius(scaled_span: float) -> float:
+    """Keep a fixed camera until tall peaks need more space on both axes."""
+    return max(1.65, 1.0 + 0.45 * scaled_span)
+
+
 class TerrainMesh:
     def __init__(self, heights: list[float], samples: int) -> None:
         self.heights = heights
         self.samples = samples
+        low, high = min(heights), max(heights)
+        self.midpoint = (low + high) * 0.5
+        self.span = high - low
+        self._shaded_scale = None
         self.colors: list[tuple[int, int, int]] = []
+
+    def _shade(self, vertical_scale: float) -> None:
+        self.colors.clear()
+        samples, heights = self.samples, self.heights
         step = 2.0 / (samples - 1)
         light = (-0.45, 0.82, -0.35)
         for row in range(samples - 1):
@@ -19,14 +32,15 @@ class TerrainMesh:
                 b = heights[row * samples + col + 1]
                 c = heights[(row + 1) * samples + col]
                 d = heights[(row + 1) * samples + col + 1]
-                dx = ((b + d) - (a + c)) * 0.48 / step
-                dz = ((c + d) - (a + b)) * 0.48 / step
+                dx = ((b + d) - (a + c)) * vertical_scale / (2 * step)
+                dz = ((c + d) - (a + b)) * vertical_scale / (2 * step)
                 length = math.sqrt(dx * dx + dz * dz + 1.0)
                 lighting = max(0.0, (-dx * light[0] + light[1] - dz * light[2]) / length)
-                altitude = (a + b + c + d) * 0.25
+                altitude = min(1.0, max(0.0, (a + b + c + d) * 0.25))
                 shade = 0.46 + 0.54 * lighting
                 base = (79 + 139 * altitude, 94 + 126 * altitude, 84 + 136 * altitude)
                 self.colors.append(tuple(round(value * shade) for value in base))
+        self._shaded_scale = vertical_scale
 
     @classmethod
     def from_image(cls, image: Image.Image, samples: int = 97) -> "TerrainMesh":
@@ -34,22 +48,20 @@ class TerrainMesh:
         height = image.getchannel("R") if image.mode == "RGB" else image
         reduced = height.resize((samples, samples), Image.Resampling.BILINEAR)
         values = [float(value) for value in reduced.getdata()]
-        minimum, maximum = min(values), max(values)
-        span = maximum - minimum
-        heights = [(value - minimum) / span if span > 0 else 0.5 for value in values]
-        return cls(heights, samples)
+        return cls(values, samples)
 
-    def render(self, size: int, angle: float) -> Image.Image:
+    def render(self, size: int, angle: float, vertical_scale: float = 1.0) -> Image.Image:
+        if vertical_scale != self._shaded_scale:
+            self._shade(vertical_scale)
         size = max(80, size)
         image = Image.new("RGB", (size, size), (238, 241, 245))
         draw = ImageDraw.Draw(image)
-        draw.ellipse((size * 0.13, size * 0.66, size * 0.87, size * 0.91),
-                     fill=(219, 224, 230))
         cosine, sine = math.cos(angle), math.sin(angle)
         elevation = math.radians(38)
         sin_elevation, cos_elevation = math.sin(elevation), math.cos(elevation)
-        scale = size * 0.295
-        center_x, center_y = size * 0.5, size * 0.59
+        scale = size / (2 * view_radius(self.span * vertical_scale))
+        base_y = -0.55 * self.span * vertical_scale
+        center_x, center_y = size * 0.5, size * 0.5
         count = self.samples
         positions: list[tuple[float, float, float]] = []
         bases: list[tuple[float, float]] = []
@@ -59,14 +71,14 @@ class TerrainMesh:
                 x = 2.0 * col / (count - 1) - 1.0
                 rotated_x = cosine * x + sine * z
                 rotated_z = -sine * x + cosine * z
-                height = self.heights[row * count + col] * 0.95
+                height = (self.heights[row * count + col] - self.midpoint) * vertical_scale
                 screen_x = center_x + scale * rotated_x
                 screen_y = center_y + scale * (rotated_z * sin_elevation
                                                - height * cos_elevation)
                 depth = rotated_z * cos_elevation + height * sin_elevation
                 positions.append((screen_x, screen_y, depth))
                 bases.append((screen_x, center_y + scale * (
-                    rotated_z * sin_elevation + 0.07 * cos_elevation)))
+                    rotated_z * sin_elevation - base_y * cos_elevation)))
 
         polygons: list[tuple[float, tuple[tuple[float, float], ...], tuple[int, int, int]]] = []
         for row in range(count - 1):

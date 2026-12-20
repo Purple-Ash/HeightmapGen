@@ -66,7 +66,28 @@ SPECS: dict[str, dict[str, Any]] = {
     "multiply": {"title": "Multiply", "inputs": ["first", "second"], "params": {}},
 }
 
+# Chunk stages must not be evaluated through point-sampling nodes.
+CHUNK_TYPES = {"hydraulic_erosion", "bp", "model_erosion", "blender"}
+CHUNK_MATH = {"subtract", "multiply", "combine", "add", "product", "difference",
+              "absolute", "clamp", "power", "smoothstep"}
+MODEL_DIR = ROOT / "HeightmapVisualizer" / "Assets" / "StreamingAssets"
+SPECS.update({
+    "hydraulic_erosion": {"title": "Hydraulic erosion", "inputs": ["source"], "params": {
+        "seed": 0, "amplitude": 1.0, "iterations": 10, "erosion_radius": 3,
+        "max_droplet_lifetime": 30, "padding": 30, "inertia": 0.05,
+        "sediment_capacity_factor": 4.0, "min_sediment_capacity": 0.01,
+        "erode_speed": 0.3, "deposit_speed": 0.3, "evaporate_speed": 0.01,
+        "gravity": 4.0, "initial_speed": 1.0, "initial_water_volume": 1.0}},
+    "model_erosion": {"title": "AI erosion", "inputs": ["source"], "params": {
+        "model": "erosion_model.onnx", "amplitude": 1.0}},
+    "bp": {"title": "BP generator", "inputs": [], "params": {
+        "model": "best_step6126.onnx", "seed": 42, "amplitude": 1.0}},
+    "blender": {"title": "Chunk Blender", "inputs": ["source"], "params": {
+        "blending_radius": 3, "edge_sampling_radius": 2}},
+})
+
 REQUIRED = {
+    "hydraulic_erosion": ("source",), "model_erosion": ("source",), "blender": ("source",),
     "output": ("source",),
     "domain_warp": ("source",),
     "gradient_x": ("source",), "gradient_y": ("source",),
@@ -193,8 +214,39 @@ def example_graph() -> dict[str, Any]:
         "chunks_y": 2, "start_x": 0, "start_y": 0, "workers": 4, "ridge": True}}
 
 
+def chunk_nodes(nodes: list[dict]) -> set[str]:
+    """Propagate chunk-only sampling through math, irrespective of node order."""
+    consumers: dict[str, list[dict]] = {}
+    chunks = set()
+    blended = set()
+    pending = []
+    for node in nodes:
+        for source in node.get("inputs", {}).values():
+            consumers.setdefault(source, []).append(node)
+        if node["type"] in CHUNK_TYPES:
+            pending.append((node["id"], node["type"] == "blender"))
+    while pending:
+        parent, has_blend = pending.pop()
+        if parent in (blended if has_blend else chunks):
+            continue
+        chunks.add(parent)
+        if has_blend:
+            blended.add(parent)
+        for node in consumers.get(parent, ()):
+            kind, links = node["type"], node["inputs"]
+            if kind == "blender" and not has_blend:
+                continue  # This Blender already has its own queue entry.
+            if kind in CHUNK_MATH or (kind == "output" and "ridge" not in links):
+                pending.append((node["id"], has_blend))
+            elif kind == "blender":
+                raise ValueError("Only one Chunk Blender is allowed on each branch")
+            else:
+                raise ValueError(f"{parent} needs chunk math, Chunk Blender or height-only Output")
+    return chunks
+
+
 def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    if graph.get("version") != 1:
+    if graph.get("version") not in (1, 2):
         raise ValueError("Unsupported graph version")
     nodes = graph.get("nodes")
     if not isinstance(nodes, list):
@@ -208,6 +260,8 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
             raise ValueError(f"Invalid or duplicate node id: {node_id!r}")
         if not isinstance(node.get("params", {}), dict) or not isinstance(node.get("inputs", {}), dict):
             raise ValueError(f"Invalid parameters or connections for {node_id}")
+        if node["type"] in CHUNK_TYPES and graph["version"] != 2:
+            raise ValueError(f"{node_id} requires graph version 2")
         by_id[node_id] = node
     for node in nodes:
         pins = node.get("ports", {})
@@ -217,9 +271,11 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
         for port, source in links.items():
             if source not in by_id or port not in SPECS[node["type"]]["inputs"]:
                 raise ValueError(f"Invalid connection to {node['id']}.{port}")
-            names = sockets(by_id[source]["type"])
+            parent = by_id[source]["type"]
+            names = sockets(parent)
             if not names or (port in pins and pins[port] not in names):
                 raise ValueError(f"Invalid socket on {source} feeding {node['id']}.{port}")
+    chunk_nodes(graph["nodes"])
     output = graph.get("output")
     if output not in by_id:
         raise ValueError("Select a valid output node")
@@ -254,7 +310,8 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 class NativeGraph:
-    def __init__(self, dll_path: Path, graph: dict[str, Any], resolution: int, ridge: bool):
+    def __init__(self, dll_path: Path, graph: dict[str, Any], resolution: int, ridge: bool,
+                 *, model_dir: Path = MODEL_DIR, reference: bool = False):
         if resolution < 2 or resolution > 4096:
             raise ValueError("Chunk resolution must be between 2 and 4096")
         self.nodes = validate_graph(graph)
@@ -291,7 +348,18 @@ class NativeGraph:
         if not self.ctx:
             raise RuntimeError("Could not create native context")
         try:
-            self.output = self._build(graph["output"])
+            self.shared = not reference and hasattr(self.dll, "createTerrainPreset")
+            if self.shared:
+                error = C.create_string_buffer(1024)
+                self.output = self.dll.createTerrainPreset(
+                    self.ctx, json.dumps(graph, allow_nan=False).encode(), str(model_dir.resolve()).encode(),
+                    resolution, ridge, False, error, len(error))
+                if not self.output:
+                    raise ValueError(error.value.decode(errors="replace"))
+            else:
+                if graph["version"] == 2:
+                    raise ValueError("Chunk processing requires a rebuilt HeightmapGen DLL")
+                self.output = self._build(graph["output"])
             self.stride = self.dll.getOutputStride(self.output)
             self.layer_mask = self.dll.getOutputLayerMask(self.output)
         except Exception:
@@ -300,6 +368,13 @@ class NativeGraph:
 
     def _configure_functions(self) -> None:
         d = self.dll
+        if hasattr(d, "createTerrainPreset"):
+            d.createTerrainPreset.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p, C.c_int32,
+                                              C.c_bool, C.c_bool, C.c_char_p, C.c_int32]
+            d.createTerrainPreset.restype = C.c_void_p
+            d.readTerrainPresetChunk.argtypes = [C.c_void_p, C.c_int32, C.c_int32, C.POINTER(C.c_float),
+                                                 C.c_int32, C.c_char_p, C.c_int32]
+            d.readTerrainPresetChunk.restype = C.c_bool
         d.createContext.argtypes = [C.c_int32]
         d.createContext.restype = C.c_void_p
         d.destroyContext.argtypes = [C.c_void_p]
@@ -503,8 +578,30 @@ class NativeGraph:
             raise ValueError("Chunk coordinates exceed int32 range")
         count = self.resolution * self.resolution * self.stride
         values = (C.c_float * count)()
-        self.dll.getChunk(self.output, x, y, values)
+        if self.shared:
+            error = C.create_string_buffer(1024)
+            if not self.dll.readTerrainPresetChunk(self.output, x, y, values, count, error, len(error)):
+                raise ValueError(f"Chunk ({x}, {y}): {error.value.decode(errors='replace')}")
+        else:
+            self.dll.getChunk(self.output, x, y, values)
         return values
+
+
+def render_chunk_thumbnail(graph: dict, node_id: str, resolution: int, start_x: int,
+                           start_y: int, signed: bool = False, dll: Path | None = None) -> Image.Image:
+    """Keep the original sampling grid, including fixed ONNX input dimensions."""
+    selected = dll or (BUILD_DLL if BUILD_DLL.is_file() else DEFAULT_DLL)
+    with NativeGraph(selected, {**graph, "output": node_id}, resolution, ridge=False) as native:
+        chunk = native.read_chunk(start_x, start_y)
+        side = min(160, resolution)
+        indices = [round(i * (resolution - 1) / (side - 1)) for i in range(side)]
+        values = [chunk[(x * resolution + y) * native.stride] for y in indices for x in indices]
+    lo, hi = min(values), max(values)
+    if signed:
+        extent = max(abs(lo), abs(hi)) or 1.0
+        lo, hi = -extent, extent
+    scale = 255.0 / (hi - lo) if hi > lo else 0
+    return Image.frombytes("L", (side, side), bytes(round((v - lo) * scale) for v in values))
 
 
 def render_node_preview(graph: dict[str, Any], node_id: str, *,
@@ -521,6 +618,8 @@ def render_node_preview(graph: dict[str, Any], node_id: str, *,
     pins = sockets(kind)
     # Preview the first two scalar sockets together using the native two-layer
     # buffer. A third socket can be read separately without changing export.
+    if node_id in chunk_nodes(graph["nodes"]):
+        channel = None
     if channel or (kind in COMPONENTS and len(pins) >= 2):
         preview_id = "_preview"
         used = {n["id"] for n in graph["nodes"]}
@@ -722,6 +821,8 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--ridge", action="store_true", help="Write an optional companion ridge PNG")
     args = parser.parse_args()
+    if args.graph.resolve() == args.output.with_suffix(".json").resolve():
+        parser.error("Choose a PNG name whose metadata will not overwrite the graph")
     graph = json.loads(args.graph.read_text(encoding="utf-8"))
     settings = graph.get("export", {})
     def option(name: str, explicit: Any, default: Any) -> Any:

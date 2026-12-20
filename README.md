@@ -1,6 +1,13 @@
 # HeightmapGen
 Analysis of algorithms for generating realistic terrain height maps in real time
 
+## JSON presets and study captures
+
+In the Python editor choose **Save to Unity**. In the Unity visualizer select
+**GraphPreset** and apply a preset. For a fixed-camera comparison use
+**Tools → Terrain → Render study batch** in Edit Mode.
+See the [workflow, build and test instructions](docs/terrain-presets.md).
+
 ## Unity BP visualizer
 
 In the `TerrainGen` component, select `BPGenerator` as the generator type.
@@ -11,7 +18,9 @@ The Unity `Assets/Plugins` folder needs a current `HeightmapGen.dll`, along with
 
 ## Procedural erosion filter
 
-Select **ErosionFilter** or **ErosionRidgeMap** in the Unity TerrainGen component.
+Choose **ErosionWithFilter** in Unity to run the Johansen filter followed by
+hydraulic erosion without a JSON preset. **JohansenErosionFilter** applies just
+the procedural filter and **ErosionRidgeMap** shows its ridge map.
 The native DLL also exposes **createErosionFilterGenerator** for point-sampleable
 sources. See [settings and performance notes](docs/erosion-filter.md).
 The Unity **Erosion Landscape** visualization works with every generator;

@@ -578,8 +578,11 @@ MonoBehaviour:
   cacheable: 1
   outputRidgeMapLayer: 1
   visualizeRidgeMapLayer: 1
-  generatorType: 0
+  generatorType: 1
   workerAmount: 8
+  presetFile: 01-base.terrain.json
+  sampleSpacing: 1
+  heightUnits: 45
   bpModelPath: best_step6126.onnx
   erosionModelPath: erosion_model.onnx
   useBlender: 0
@@ -657,6 +660,7 @@ MonoBehaviour:
   - {fileID: -2042809173685541308, guid: f36fb495a9fd012459e14be0471a1300, type: 3}
   - {fileID: -2042809173685541308, guid: 5df6ae84dd537d44684fd23f245cf1ab, type: 3}
   - {fileID: -2916507379434435922, guid: f5ef6d5ae06871f48b02bfc5feba79ff, type: 3}
+  - {fileID: 4147796639023071807, guid: f87600b2a37d9b04dbd6d54072262cf2, type: 3}
   defaultVisualization: 0
 --- !u!1 &1513318996
 GameObject:

@@ -1,5 +1,7 @@
 # Terrain visualization presets
 
+In **SampleScene**, select **Generator > Visualization Controller** to see all seven presets. The **Visualizations** list sets the menu and shortcut order. **Erosion Landscape** is seventh by default. Edit its icon, surface material and terrain settings on **Assets/Prefabs/ErosionLandscape.prefab**. Reorder or remove it like any other preset.
+
 ## Editor setup
 
 1. On the **Generator** object that has `TerrainGen`, add **Terrain > Visualization Menu**. Unity also adds the required `TerrainVisualizationController`.
@@ -34,7 +36,7 @@ Presets are shared configuration components. Their methods can be called directl
 
 On switching, the chunk restores its original vertex colors, UV0, material assignments, and renderer-wide property block, then applies the new preset. Geometry, normals, and colliders belong to generation and should not be modified by a visualization. Per-material property blocks and additional mesh channels are not managed automatically; a custom preset that changes them must restore them in `Release`.
 
-With no controller or no presets, the original Chunk coloring continues to work. No scenes, prefab assets, materials, or icons are created or configured by this change.
+With no controller or no presets, the original Chunk coloring continues to work.
 
 ## Gradients by slope
 
@@ -69,12 +71,12 @@ Select **GroundVisualisation** (or another material using **Custom/VertexColorVF
 
 These controls operate after the existing texture, vertex color, and lighting calculation, update directly on the rendered material, and do not change alpha. Neutral values preserve the existing RGB appearance. The existing lighting formula can boost highlights; brightness can reduce that final output.
 
-All current presets inherit the chunk's GroundVisualisation material unless a Surface Material override is assigned. For independent adjustments, duplicate GroundVisualisation, tune the duplicate, and assign it to the desired preset's **Surface Material**. Materials using other shaders (such as the built-in shader currently assigned to SolidColor) do not gain these controls automatically.
+For independent adjustments, duplicate GroundVisualisation, tune the duplicate, and assign it to the desired preset's **Surface Material**. Materials using other shaders do not gain these controls automatically. **Erosion Landscape** uses **ErosionLandscape.mat** and sets its slope, snow and ridge properties per chunk.
 
 
 ## Icons and keyboard selection
 
-The five PNGs currently in **Assets/Images** are imported as single sprites, ready to drag into each visualization preset's **Icon** field. Their asset GUIDs and PNG contents are preserved. For future images, select them in the Project window, set **Texture Type > Sprite (2D and UI)** and **Sprite Mode > Single**, then click **Apply**. You can select several images to change these settings together. See [Unity's sprite import settings](https://docs.unity3d.com/2023.2/Documentation/Manual/texture-type-sprite.html).
+The preset icons in **Assets/Images** are imported as single sprites. For future images, select them in the Project window, set **Texture Type > Sprite (2D and UI)** and **Sprite Mode > Single**, then click **Apply**. You can select several images to change these settings together. See [Unity's sprite import settings](https://docs.unity3d.com/2023.2/Documentation/Manual/texture-type-sprite.html).
 
 During Play Mode, use **1-9** to select the first nine visible cards and **0** for the tenth. The numpad works too. Card labels display their shortcut. The order follows the controller's Visualizations list, skipping empty entries just like the menu. Cards beyond the tenth remain clickable. Number keys work with the camera cursor locked or unlocked, and update the selected border and generated chunks through the same selection path as clicking a card.
 

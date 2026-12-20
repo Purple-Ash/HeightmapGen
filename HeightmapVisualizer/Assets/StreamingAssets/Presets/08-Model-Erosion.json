@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "legacy_brownian",
+      "params": {
+        "seed": 0,
+        "scale": 0.0005,
+        "amplitude": 1
+      },
+      "x": 60,
+      "y": 60,
+      "inputs": {},
+      "ports": {}
+    },
+    {
+      "id": "erosion",
+      "type": "model_erosion",
+      "params": {
+        "model": "erosion_model.onnx",
+        "amplitude": 1
+      },
+      "inputs": {
+        "source": "base"
+      },
+      "x": 380,
+      "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "params": {},
+      "inputs": {
+        "source": "erosion"
+      },
+      "x": 700,
+      "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 128,
+    "chunks_x": 16,
+    "chunks_y": 16,
+    "start_x": -4,
+    "start_y": -4,
+    "workers": 4,
+    "ridge": false
+  }
+}

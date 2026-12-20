@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -363,6 +364,17 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
 
     private bool IsVisibleForCurrentSettings(FieldInfo field)
     {
+        FieldInfo mode = typeof(TerrainGen).GetField("generatorType",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if ((TerrainGen.GeneratorType)draftSettings[mode] == TerrainGen.GeneratorType.GraphPreset)
+        {
+            switch (field.Name)
+            {
+                case "chunkCount": case "resolution": case "scale": case "amplitude": case "seed":
+                case "useBlender": case "blendingRadius": case "edgeSamplingRadius": case "outputRidgeMapLayer":
+                    return false;
+            }
+        }
         TerrainGen.GeneratorSpecificAttribute generatorSpecific =
             field.GetCustomAttribute<TerrainGen.GeneratorSpecificAttribute>();
         if (generatorSpecific != null)
@@ -552,6 +564,30 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         InputField input = CreateInputField(row, FormatValue(draftSettings[field]), "Value");
         SetFlexibleWidth(input.GetComponent<RectTransform>(), 1f);
 
+        if (field.Name == "presetFile")
+        {
+            void Cycle(int delta)
+            {
+                string directory = Path.Combine(Application.streamingAssetsPath, "Presets");
+                if (!Directory.Exists(directory)) return;
+                string[] files = Array.ConvertAll(Directory.GetFiles(directory, "*.json"), p => Path.GetFileName(p));
+                if (files.Length == 0) return;
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                int current = Array.IndexOf(files, input.text);
+                input.text = files[current < 0 ? 0 : (current + delta + files.Length) % files.Length];
+                draftSettings[field] = input.text;
+            }
+            foreach (int direction in new[] { -1, 1 })
+            {
+                Button step = CreateButton("Choose preset", row, direction < 0 ? "<" : ">", FieldColor,
+                    () => Cycle(direction));
+                step.gameObject.AddComponent<LayoutElement>().preferredWidth = 28;
+            }
+            Text hint = CreateText("Graph help", content, "0.1 world units per graph unit  •  Height updates on exit",
+                11, MutedTextColor, TextAnchor.MiddleRight);
+            SetPreferredHeight(hint.rectTransform, 18f);
+        }
+
         int requiredResolution = 0;
         bool resolutionLocked = field.Name == "resolution" &&
                                 TryGetSelectedModelResolutionRequirement(out requiredResolution);
@@ -573,7 +609,8 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
 
         Action commit = () =>
         {
-            if (TryParseValue(input.text, field.FieldType, out object parsedValue))
+            if (TryParseValue(input.text, field.FieldType, out object parsedValue) &&
+                !(parsedValue is float number && (float.IsNaN(number) || float.IsInfinity(number))))
             {
                 object constrainedValue = ApplyNumericConstraints(field, parsedValue);
                 draftSettings[field] = constrainedValue;
@@ -588,6 +625,8 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         input.onEndEdit.AddListener(_ =>
         {
             commit();
+            if (field.Name == "heightUnits")
+                terrain.SetPresetHeightUnits((float)draftSettings[field]);
             if (field.Name == "bpModelPath" || field.Name == "erosionModelPath")
             {
                 RebuildFieldControls();
