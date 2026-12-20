@@ -68,8 +68,12 @@ internal static class ResearchCaptureChecks
             for (int pass = 0; pass < 2; pass++)
             {
                 int frame = 0;
+                double? firstTiming = null;
                 TerrainResearchCapture.Run(p, (index, png, info) =>
                 {
+                    firstTiming ??= info.generationSeconds;
+                    Check(info.generationSeconds > 0 && info.generationSeconds == firstTiming.Value,
+                        "A terrain must keep one generation time across all visualizations and camera poses.");
                     var key = (p.visualizations[frame++ / p.positions].DisplayName, index);
                     string hash = Digest(png);
                     if (pass == 0) expected.Add(key, hash);

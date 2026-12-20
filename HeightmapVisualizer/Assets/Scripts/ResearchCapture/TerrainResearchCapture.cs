@@ -53,6 +53,20 @@ public static class TerrainResearchCapture
 
     private static string Csv(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
 
+    internal static StreamWriter OpenGenerationReport(string archive)
+    {
+        var report = new StreamWriter(Path.Combine(archive, "generation_times.csv"), false, new UTF8Encoding(false));
+        report.WriteLine("generator,generation_seconds,chunks_x,chunks_z,chunk_resolution,samples_x,samples_z,graph_sha256,height_sha256");
+        return report;
+    }
+
+    internal static void RecordGeneration(StreamWriter report, ResearchTerrain.Info d)
+    {
+        report.WriteLine(FormattableString.Invariant(
+            $"{Csv(d.file)},{d.generationSeconds:F7},{d.chunksX},{d.chunksZ},{d.resolution},{d.width},{d.depth},{d.graphSha256},{d.heightSha256}"));
+        report.Flush();
+    }
+
     private static string Label(string s) =>
         new string(s.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_').ToArray());
 
@@ -135,6 +149,7 @@ public static class TerrainResearchCapture
                 Snapshot(p, poses, terrains, meta, archive);
             }
             using var csv = archive == null ? null : new StreamWriter(Path.Combine(archive, "mapping.csv"), false, new UTF8Encoding(false));
+            using var timings = archive == null ? null : OpenGenerationReport(archive);
             csv?.WriteLine("file,generator,visualization,pose,elevation,azimuth,camera_seed,spacing_x,spacing_z,height_scale,height_sha256,png_sha256,height_units");
             foreach (var terrain in terrains)
             {
@@ -142,6 +157,7 @@ public static class TerrainResearchCapture
                 Debug.Log($"Research capture • {d.file} • {d.width} × {d.depth} • {size.x} × {size.y} world units • {d.heightUnits} height units");
                 terrain.Build(view.Mesh, p.useRidges, archive, (i, n) =>
                     Progress($"{d.file} · chunk {i + 1}/{n}", (done + (float)i / n) / total));
+                if (timings != null) RecordGeneration(timings, d);
                 var context = new TerrainVisualizationContext(view.Mesh, view.Renderer, view.Renderer.transform,
                     d.heightScale, d.ridgeEnabled);
                 foreach (var style in p.visualizations)

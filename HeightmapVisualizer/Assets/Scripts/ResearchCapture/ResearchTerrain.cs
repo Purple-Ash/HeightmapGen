@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using UnityEditor;
 using UnityEngine;
 using static TerrainStudyCapture;
@@ -15,6 +16,7 @@ internal sealed class ResearchTerrain
         public string file, graphSha256, heightSha256;
         public int resolution, chunksX, chunksZ, startX, startZ, width, depth, stride;
         public float spacingX, spacingZ, heightUnits, heightScale, maxHeightSeam;
+        public double generationSeconds;
         public Vector3 boundsMin, boundsMax;
         public bool ridgeAvailable, ridgeEnabled;
         public int blendRadius, edgeSamplingRadius;
@@ -61,15 +63,24 @@ internal sealed class ResearchTerrain
 
     // A Blender request can evaluate nine hydraulic maps. Keep pumping the progress
     // dialog and never release the native context while a read is in flight.
-    private static void Read(IntPtr output, int x, int z, float[] pixels, Action poll)
+    private static void Read(IntPtr output, int x, int z, float[] pixels, Stopwatch generation, Action poll)
     {
+        // Reads are serial. Start inside the worker so scheduling and progress polling
+        // cannot add time between chunks. The native call includes downstream tile dependencies.
+        void GenerateChunk()
+        {
+            generation.Start();
+            try { TerrainPreset.Read(output, x, z, pixels); }
+            finally { generation.Stop(); }
+        }
+
         poll();
         if (Application.isBatchMode)
         {
-            TerrainPreset.Read(output, x, z, pixels);
+            GenerateChunk();
             return;
         }
-        var read = Task.Run(() => TerrainPreset.Read(output, x, z, pixels));
+        var read = Task.Run(GenerateChunk);
         try
         {
             while (!((IAsyncResult)read).AsyncWaitHandle.WaitOne(150)) poll();
@@ -94,6 +105,7 @@ internal sealed class ResearchTerrain
         string stem = archive == null ? null : Path.Combine(archive, Path.GetFileNameWithoutExtension(d.file));
         if (stem != null) File.WriteAllText(stem + ".json", preset.Json);
         using var chunks = stem == null ? null : File.Create(stem + ".chunks.f32");
+        var generation = new Stopwatch();
         var ctx = HeightmapGenAPI.createContext(0);
         Check(ctx != IntPtr.Zero, "Could not create generator context.");
         try
@@ -103,7 +115,7 @@ internal sealed class ResearchTerrain
             for (int x = 0; x < d.chunksX; x++)
             {
                 int index = z * d.chunksX + x;
-                Read(output, d.startX + x, d.startZ + z, pixels, () => progress(index, d.chunksX * d.chunksZ));
+                Read(output, d.startX + x, d.startZ + z, pixels, generation, () => progress(index, d.chunksX * d.chunksZ));
                 if (chunks != null) chunks.Write(Floats(pixels), 0, pixels.Length * sizeof(float));
                 for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
@@ -128,6 +140,7 @@ internal sealed class ResearchTerrain
         }
         finally { HeightmapGenAPI.destroyContext(ctx); }
 
+        d.generationSeconds = generation.Elapsed.TotalSeconds;
         var raw = Floats(heights);
         d.heightSha256 = Digest(raw);
         if (stem != null) File.WriteAllBytes(stem + ".f32", raw);
