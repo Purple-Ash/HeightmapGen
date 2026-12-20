@@ -7,10 +7,10 @@
       "params": {
         "model": "best_step6126.onnx",
         "seed": 0,
-        "amplitude": 1
+        "amplitude": 1.0
       },
-      "x": 60,
-      "y": 60,
+      "x": -226,
+      "y": 53,
       "inputs": {},
       "ports": {}
     },
@@ -19,10 +19,26 @@
       "type": "output",
       "params": {},
       "inputs": {
-        "source": "bp"
+        "source": "blender_1"
       },
       "x": 380,
       "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "blender_1",
+      "type": "blender",
+      "x": 79,
+      "y": 159,
+      "params": {
+        "blending_radius": 3,
+        "edge_sampling_radius": 2
+      },
+      "inputs": {
+        "source": "bp"
+      },
       "ports": {
         "source": "height"
       }

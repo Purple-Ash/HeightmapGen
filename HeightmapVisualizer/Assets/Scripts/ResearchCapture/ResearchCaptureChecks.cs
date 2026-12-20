@@ -39,6 +39,7 @@ internal static class ResearchCaptureChecks
             }
             copy.cameraSeed++;
             Check(!poses.SequenceEqual(copy.CameraPoses()), "Camera seed has no effect.");
+            CheckCameraModes(copy);
             copy.elevation = new Vector2(70, 5);
             try { copy.CameraPoses(); throw new Exception("Invalid camera range accepted."); }
             catch (InvalidDataException) { }
@@ -74,7 +75,7 @@ internal static class ResearchCaptureChecks
                     firstTiming ??= info.generationSeconds;
                     Check(info.generationSeconds > 0 && info.generationSeconds == firstTiming.Value,
                         "A terrain must keep one generation time across all visualizations and camera poses.");
-                    var key = (p.visualizations[frame++ / p.positions].DisplayName, index);
+                    var key = (p.visualizations[frame++ / p.CameraCount].DisplayName, index);
                     string hash = Digest(png);
                     if (pass == 0) expected.Add(key, hash);
                     else Check(expected[key] == hash, "Render changed after reversing visualization order " + key);
@@ -86,6 +87,33 @@ internal static class ResearchCaptureChecks
             Debug.Log("PASS research capture • model parity, camera replay, dimensions and reversed visualization order");
         }
         finally { Object.DestroyImmediate(p); Object.DestroyImmediate(copy); }
+    }
+
+    private static void CheckCameraModes(ResearchCaptureProfile p)
+    {
+        Check(p.cameraMode == ResearchCaptureProfile.CameraMode.Classic, "Expected Classic by default.");
+        var classic = p.CameraPoses();
+        p.positions = 2;
+        p.azimuth = new Vector2(15, 15);
+        p.cameraMode = ResearchCaptureProfile.CameraMode.RightAngles;
+        var views = p.CameraPoses();
+        Check(views.Length == 4 && p.Count == 4 * p.generators.Count * p.visualizations.Count,
+            "Right Angles must always use four views.");
+        for (int i = 0; i < views.Length; i++)
+        {
+            var view = views[i];
+            Check(view.azimuth == i * 90 && view.elevation == classic[i].elevation &&
+                  view.rotation == Quaternion.Euler(classic[i].elevation, i * 90, 0),
+                "Right Angles changed the seeded elevation or used the wrong heading.");
+            var target = view.position + view.rotation * Vector3.forward * p.distance;
+            Check(Vector3.Distance(target, Vector3.up * p.targetHeight) < 1e-4f, "Right Angles missed the target.");
+        }
+        string json = EditorJsonUtility.ToJson(p);
+        p.cameraMode = ResearchCaptureProfile.CameraMode.Classic;
+        EditorJsonUtility.FromJsonOverwrite(json, p);
+        Check(views.SequenceEqual(p.CameraPoses()), "Right Angles failed to round trip.");
+        p.cameraMode = ResearchCaptureProfile.CameraMode.Classic;
+        Check(p.CameraCount == 2 && p.CameraPoses().All(v => v.azimuth == 15), "Classic settings lost.");
     }
 
     private static void CheckHeights(ResearchCaptureProfile p, ResearchCaptureProfile copy)

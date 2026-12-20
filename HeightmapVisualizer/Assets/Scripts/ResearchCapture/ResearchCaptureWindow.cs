@@ -217,9 +217,13 @@ public sealed class ResearchCaptureWindow : EditorWindow
             EditorGUILayout.HelpBox("Open SampleScene to populate the visualization list, or load a saved profile.", MessageType.Info);
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Shared cameras", EditorStyles.boldLabel);
-        p.positions = EditorGUILayout.IntField("Positions", p.positions);
+        p.cameraMode = (ResearchCaptureProfile.CameraMode)EditorGUILayout.EnumPopup("Camera mode", p.cameraMode);
+        bool rightAngles = p.cameraMode == ResearchCaptureProfile.CameraMode.RightAngles;
+        if (rightAngles) EditorGUILayout.LabelField("Positions", p.CameraCount.ToString());
+        else p.positions = EditorGUILayout.IntField("Positions", p.positions);
         p.elevation = Range("Elevation (°)", p.elevation);
-        p.azimuth = Range("Azimuth (°)", p.azimuth);
+        if (rightAngles) EditorGUILayout.LabelField("Azimuth (°)", "0°, 90°, 180°, 270°");
+        else p.azimuth = Range("Azimuth (°)", p.azimuth);
         using (new EditorGUILayout.HorizontalScope())
         {
             p.cameraSeed = EditorGUILayout.IntField("Camera seed", p.cameraSeed);
@@ -286,7 +290,7 @@ public sealed class ResearchCaptureWindow : EditorWindow
         {
             p.generators = new List<string> { settings.generators[previewSource] };
             p.visualizations = new List<TerrainVisualization> { settings.visualizations[previewStyle] };
-            p.positions = Math.Min(16, p.positions);
+            p.positions = Math.Min(16, p.CameraCount);
             float scale = Mathf.Min(1, 640f / Mathf.Max(p.width, p.height));
             p.width = Mathf.RoundToInt(p.width * scale);
             p.height = Mathf.RoundToInt(p.height * scale);
@@ -359,12 +363,13 @@ public sealed class ResearchCaptureWindow : EditorWindow
             }
         }
         if (message != null) EditorGUILayout.HelpBox(message, level);
-        using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || settings.positions < 1 ||
-            settings.positions > 10000 || settings.generators.Count == 0 || settings.visualizations.Count == 0))
+        int cameras = settings.CameraCount;
+        using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || cameras < 1 ||
+            cameras > 10000 || settings.generators.Count == 0 || settings.visualizations.Count == 0))
         using (new EditorGUILayout.HorizontalScope())
         {
-            if (GUILayout.Button(settings.positions > 16 ? "Preview first 16" : "Preview cameras", GUILayout.Height(30))) Execute(true);
-            long count = (long)settings.generators.Count * settings.visualizations.Count * settings.positions;
+            if (GUILayout.Button(cameras > 16 ? "Preview first 16" : "Preview cameras", GUILayout.Height(30))) Execute(true);
+            long count = (long)settings.generators.Count * settings.visualizations.Count * cameras;
             if (GUILayout.Button($"Generate {Math.Max(0, count)} PNGs", GUILayout.Height(30))) Execute(false);
         }
         if (result != null && GUILayout.Button("Show last run")) EditorUtility.RevealInFinder(result);

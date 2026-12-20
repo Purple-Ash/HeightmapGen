@@ -26,6 +26,8 @@ public sealed class ResearchCaptureProfile : ScriptableObject
     // Keep overrides independent of selection and order, including when previewing just one source.
     [SerializeField] private List<GeneratorHeight> generatorHeights = new List<GeneratorHeight>();
     public bool useRidges = true;
+    public enum CameraMode { Classic = 0, RightAngles = 1 }
+    public CameraMode cameraMode = CameraMode.Classic;
     public int positions = 4, cameraSeed = 42;
     public Vector2 elevation = new Vector2(30, 60), azimuth = new Vector2(0, 360);
     public float distance = 100, targetHeight = 2.25f, fieldOfView = 30;
@@ -33,7 +35,8 @@ public sealed class ResearchCaptureProfile : ScriptableObject
     public int width = 1920, height = 1080;
     public string outputFolder = "StudyCaptures";
     public bool descriptiveNames = true;
-    internal int Count => checked(generators.Count * visualizations.Count * positions);
+    internal int CameraCount => cameraMode == CameraMode.RightAngles ? 4 : positions;
+    internal int Count => checked(generators.Count * visualizations.Count * CameraCount);
 
     // GraphPreset uses the same conversion on all three axes. Keep raw height differences.
     internal const float WorldScale = 0.1f;
@@ -82,19 +85,22 @@ public sealed class ResearchCaptureProfile : ScriptableObject
 
     internal Pose[] CameraPoses()
     {
-        Check(positions > 0 && positions <= 10000, "Choose between 1 and 10,000 camera positions.");
+        Check(CameraCount > 0 && CameraCount <= 10000, "Choose between 1 and 10,000 camera positions.");
         Check(elevation.x >= 0 && elevation.y <= 90 && elevation.x <= elevation.y,
             "Elevation must be an ordered range within 0–90 degrees.");
-        Check(azimuth.x >= 0 && azimuth.y <= 360 && azimuth.x <= azimuth.y,
-            "Azimuth must be an ordered range within 0–360 degrees.");
+        if (cameraMode == CameraMode.Classic)
+            Check(azimuth.x >= 0 && azimuth.y <= 360 && azimuth.x <= azimuth.y,
+                "Azimuth must be an ordered range within 0–360 degrees.");
         Check(distance > 0 && float.IsFinite(distance) && float.IsFinite(targetHeight) &&
             fieldOfView > 0 && fieldOfView < 179, "Invalid distance, target height or field of view.");
         var rng = new System.Random(cameraSeed);
         float Draw(Vector2 range) => (float)(range.x + rng.NextDouble() * (range.y - range.x));
-        var poses = new Pose[positions];
+        var poses = new Pose[CameraCount];
         for (int i = 0; i < poses.Length; i++)
         {
             float pitch = Draw(elevation), yaw = Draw(azimuth);
+            // Keep both draws so each seeded elevation matches the corresponding Classic view.
+            if (cameraMode == CameraMode.RightAngles) yaw = i * 90f;
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             poses[i] = new Pose {
                 elevation = pitch, azimuth = yaw, rotation = rotation,

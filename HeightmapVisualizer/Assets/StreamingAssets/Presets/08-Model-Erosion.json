@@ -6,8 +6,8 @@
       "type": "legacy_brownian",
       "params": {
         "seed": 0,
-        "scale": 0.0005,
-        "amplitude": 1
+        "scale": 0.002,
+        "amplitude": 1.0
       },
       "x": 60,
       "y": 60,

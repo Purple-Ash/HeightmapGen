@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "bp",
+      "type": "bp",
+      "params": {
+        "model": "best_step6126.onnx",
+        "seed": 0,
+        "amplitude": 1.0
+      },
+      "x": -226,
+      "y": 53,
+      "inputs": {},
+      "ports": {}
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "params": {},
+      "inputs": {
+        "source": "blender_1"
+      },
+      "x": 380,
+      "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "blender_1",
+      "type": "blender",
+      "x": 79,
+      "y": 159,
+      "params": {
+        "blending_radius": 3,
+        "edge_sampling_radius": 2
+      },
+      "inputs": {
+        "source": "bp"
+      },
+      "ports": {
+        "source": "height"
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 512,
+    "chunks_x": 1,
+    "chunks_y": 1,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": false
+  }
+}

@@ -15,11 +15,11 @@ MonoBehaviour:
   generators:
   - 04-Johansen-original.json
   - 01-erosion.json
-  - 02-erosion_smooth.json
   - 03-musgrave-original.json
   - 05-Grenier-original.json
   - 07-BPGenerator.json
   - 08-Model-Erosion.json
+  - 02-erosion_smooth.json
   visualizations:
   - {fileID: -2916507379434435922, guid: a5874bdaef5a3ec4488a4de48e41cf2b, type: 3}
   - {fileID: -2916507379434435922, guid: d16733aa4a2f21042ad7b8ea37f8e401, type: 3}
@@ -41,6 +41,10 @@ MonoBehaviour:
   - file: 04-Johansen-original.json
     units: 250
   - file: 05-Grenier-original.json
+    units: 250
+  - file: 08-Model-Erosion.json
+    units: 250
+  - file: 07-BPGenerator.json
     units: 250
   useRidges: 1
   positions: 4
