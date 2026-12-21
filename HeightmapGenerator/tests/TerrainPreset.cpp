@@ -128,6 +128,28 @@ TEST_F(PresetTest, ScalarInputsResolveBeforeBuildingTheGridAndGenerators) {
     }
 }
 
+TEST_F(PresetTest, AbsoluteScalarsPreserveIntegerPrecisionAndRejectOverflow) {
+    const char* graph = R"({"version":1,"nodes":[
+        {"id":"seed","type":"scalar_math","params":{"operation":"absolute","a":-9007199254740993}},
+        {"id":"gain","type":"scalar_math","dtype":"float","params":{"operation":"absolute","a":-0.75}},
+        {"id":"n","type":"noise","scalars":{"seed":["seed","result"],"amplitude":["gain","result"]}}],
+        "output":"n"})";
+    auto actual = load(graph);
+    ASSERT_NE(actual, nullptr) << error;
+    auto expected = load(R"({"version":1,"nodes":[{"id":"n","type":"noise",
+        "params":{"seed":9007199254740993,"amplitude":0.75}}],"output":"n"})");
+    ASSERT_NE(expected, nullptr) << error;
+    std::array<float, 9> a{}, b{};
+    getChunk(actual, 2, -1, a.data());
+    getChunk(expected, 2, -1, b.data());
+    EXPECT_EQ(a, b);
+    std::string overflow(graph);
+    const std::string value = "-9007199254740993";
+    overflow.replace(overflow.find(value), value.size(), "-9223372036854775808");
+    EXPECT_FALSE(load(overflow.c_str()));
+    EXPECT_NE(std::string(error).find("Absolute value"), std::string::npos);
+}
+
 TEST_F(PresetTest, RejectsInvalidGraphsWithoutAHandle) {
     for (auto graph : {
         R"({"image":"terrain.png"})",

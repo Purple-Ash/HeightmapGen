@@ -92,6 +92,9 @@ For example, wire **Seed** to one noise block and to **Scalar Math → a**.
 Choose **add** and enter 61 for **b**. Wire **result** to a second noise
 block. A seed of 42 now gives 42 and 103. You can chain these operations.
 
+* **Absolute** takes only **a** and preserves its type. For example, −17 becomes
+  17 and −0.25 becomes 0.25. Applying Absolute removes the **b** connection.
+  The smallest signed 64-bit integer produces an overflow error.
 * Both types support add, subtract, multiply and divide. Integer division
   truncates toward zero. Zero divisors are rejected.
 * Integers also support remainder, AND, OR, XOR and left and right shifts

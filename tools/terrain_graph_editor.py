@@ -1082,7 +1082,7 @@ class Editor(tk.Tk):
                 add(field)
             ttk.Button(panel, text="+ Add input", command=add).pack(fill=tk.X)
         else:
-            ttk.Label(panel, text="Connect a and b or enter literal values. Integer division truncates toward zero.",
+            ttk.Label(panel, text="Absolute uses only a. Other operations use a and b. Integer division truncates toward zero.",
                       wraplength=305).pack(anchor="w")
             self.math_type = tk.StringVar(value=node.get("dtype", "int"))
             params = {**SPECS["scalar_math"]["params"], **node.get("params", {})}
@@ -1102,8 +1102,10 @@ class Editor(tk.Tk):
                     op.set("add")
             choices()
             dtype.bind("<<ComboboxSelected>>", choices)
-            for key in ("a", "b"):
-                row = ttk.Frame(panel)
+            operands = ttk.Frame(panel)
+            operands.pack(fill=tk.X)
+            rows = {key: ttk.Frame(operands) for key in ("a", "b")}
+            for key, row in rows.items():
                 row.pack(fill=tk.X, pady=2)
                 ttk.Label(row, text=key, width=5).pack(side=tk.LEFT)
                 var = self.param_vars[key] = tk.StringVar(value=str(params[key]))
@@ -1113,6 +1115,14 @@ class Editor(tk.Tk):
                                command=lambda k=key: self._set_scalar(node["id"], k, None)).pack(side=tk.LEFT)
                 else:
                     ttk.Entry(row, textvariable=var).pack(side=tk.LEFT, expand=True, fill=tk.X)
+
+            def show_operands(*_):
+                if op.get() == "absolute":
+                    rows["b"].pack_forget()
+                else:
+                    rows["b"].pack(fill=tk.X, pady=2)
+            picker.bind("<<ComboboxSelected>>", show_operands)
+            show_operands()
         ttk.Button(panel, text="Apply", command=self.apply_params).pack(fill=tk.X, pady=6)
 
     def _apply_scalar(self, node):
@@ -1141,8 +1151,11 @@ class Editor(tk.Tk):
             else:
                 draft["dtype"] = self.math_type.get()
                 parse = int if draft["dtype"] == "int" else float
-                draft["params"] = {k: v.get() if k == "operation" else parse(v.get())
-                                   for k, v in self.param_vars.items()}
+                draft["params"] = {"operation": self.param_vars["operation"].get()}
+                for key in scalar_params(draft, SPECS):
+                    draft["params"][key] = parse(self.param_vars[key].get())
+                if draft["params"]["operation"] == "absolute":
+                    draft.get("scalars", {}).pop("b", None)
             resolve_scalars(nodes, SPECS)
         except ValueError as error:
             messagebox.showerror("Invalid scalar", str(error))

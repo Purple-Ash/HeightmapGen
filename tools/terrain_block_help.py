@@ -9,7 +9,7 @@ BLOCK_HELP = {
     "scalar_math": (
         "Calculate one number for the entire graph. Connect either operand or type it. "
         "Integer operations include shifts and bitwise AND, OR and XOR.",
-        "result = a op b",
+        "absolute = |a|\nOther operations: a op b",
     ),
     # Terrain
     "musgrave": (

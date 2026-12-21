@@ -115,6 +115,22 @@ def verify_scalars(dll, samples):
                            shift_left=-136, shift_right=-3, xor=-20, **{"and": 3, "or": -17}).items():
         math["params"]["operation"] = op
         check(result, 0.0625)
+    math["params"] = dict(operation="absolute")
+    scale["params"] = dict(operation="absolute")
+    for seed, freq in ((-17, -0.125), (0, 0.125), (17, 0.125), (-(2**53 + 1), -0.125)):
+        source["fields"][0]["value"] = seed
+        source["fields"][1]["value"] = freq
+        check(abs(seed), abs(freq))
+    source["fields"][0]["value"] = -(2**63)
+    try:
+        validate_graph(graph)
+    except ValueError as ex:
+        assert "64-bit" in str(ex)
+    else:
+        raise AssertionError("Accepted overflowing integer absolute value")
+    scale["params"] = dict(operation="divide", b=2)
+    source["fields"][1]["value"] = 0.125
+    math["params"]["b"] = 3
     source["fields"][0]["value"] = 2**53 + 1
     math["params"]["operation"] = "multiply"
     check((2**53 + 1) * 3, 0.0625)

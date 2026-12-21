@@ -61,6 +61,13 @@ Json scalar(const Json& value, const string& type) {
     return value.get<double>();
 }
 
+Json absoluteScalar(const Json& value) {
+    if (value.is_number_float()) return std::abs(value.get<double>());
+    const int64_t x = value.get<int64_t>();
+    require(x != INT64_MIN, "Absolute value exceeds signed 64-bit range");
+    return std::abs(x);
+}
+
 Json calculate(const string& op, const Json& a, const Json& b) {
     if (a.is_number_float()) {
         double x = a.get<double>(), y = b.get<double>();
@@ -126,6 +133,8 @@ void resolveScalars(Json& graph) {
         auto params = n.value("params", Json::object());
         auto links = n.value("scalars", Json::object());
         require(params.is_object() && links.is_object(), id + ": malformed parameters or scalar links");
+        const bool absolute = math && params.value("operation", "add") == "absolute";
+        require(!absolute || !links.contains("b"), id + ": absolute only accepts input a");
         for (const auto& [key, link] : links.items()) {
             const auto& def = defaults.at(key);
             require(def.is_number() && link.is_array() && link.size() == 2, id + ": invalid scalar " + key);
@@ -139,7 +148,8 @@ void resolveScalars(Json& graph) {
         }
         if (math) {
             auto arg = [&](const char* key) { return scalar(params.value(key, defaults.at(key)), kind); };
-            values[{id, "result"}] = calculate(params.value("operation", "add"), arg("a"), arg("b"));
+            values[{id, "result"}] = absolute ? absoluteScalar(arg("a"))
+                : calculate(params.value("operation", "add"), arg("a"), arg("b"));
             // Scalar nodes have no terrain sockets and never reach the factory.
             n["params"] = Json::object();
         } else if (!links.empty()) n["params"] = std::move(params);

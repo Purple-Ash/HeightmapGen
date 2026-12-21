@@ -5,9 +5,9 @@ import re
 
 KINDS = {"input", "scalar_math"}
 OPS = {"add": operator.add, "subtract": operator.sub, "multiply": operator.mul,
-       "divide": operator.truediv, "remainder": operator.mod, "shift_left": operator.lshift,
+       "divide": operator.truediv, "absolute": abs, "remainder": operator.mod, "shift_left": operator.lshift,
        "shift_right": operator.rshift, "xor": operator.xor, "and": operator.and_, "or": operator.or_}
-FLOAT_OPS = ("add", "subtract", "multiply", "divide")
+FLOAT_OPS = ("add", "subtract", "multiply", "divide", "absolute")
 MIN_INT = -(1 << 63)
 MAX_INT = (1 << 63) - 1
 
@@ -23,6 +23,10 @@ def number(value, kind):
 def evaluate(op, a, b, kind):
     if op not in (FLOAT_OPS if kind == "float" else OPS):
         raise ValueError(f"Invalid {kind} operation: {op}")
+    if op == "absolute":
+        if kind == "int" and a == MIN_INT:
+            raise ValueError("Absolute value exceeds signed 64-bit range")
+        return abs(a)
     if op in ("shift_left", "shift_right") and not 0 <= b < 64:
         raise ValueError("Shift count must be between 0 and 63")
     if op in ("divide", "remainder"):
@@ -39,7 +43,8 @@ def evaluate(op, a, b, kind):
 
 def scalar_params(node, specs):
     if node["type"] == "scalar_math":
-        return dict.fromkeys(("a", "b"), node.get("dtype", "int"))
+        keys = ("a",) if node.get("params", {}).get("operation") == "absolute" else ("a", "b")
+        return dict.fromkeys(keys, node.get("dtype", "int"))
     return {key: type(value).__name__ for key, value in specs[node["type"]]["params"].items()
             if type(value) in (int, float)}
 
@@ -103,7 +108,8 @@ def resolve_scalars(nodes, specs):
         if node["type"] == "scalar_math":
             p = {**specs["scalar_math"]["params"], **node.get("params", {}), **bound}
             kind = node.get("dtype", "int")
-            a, b = number(p["a"], kind), number(p["b"], kind)
+            a = number(p["a"], kind)
+            b = number(p["b"], kind) if "b" in params else None
             values[nid, "result"] = evaluate(p["operation"], a, b, kind)
         bindings[nid] = bound
         active.remove(nid)
