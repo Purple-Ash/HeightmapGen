@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from terrain_components import FIELD, STATE, WAVE
+from terrain_scalars import seed_graph
 from terrain_graph import SPECS, example_graph, validate_graph
 
 ROOT = Path(__file__).parent / "examples" / "reconstructions"
@@ -21,6 +22,7 @@ def build(name, mode, params=None, *, source_amplitude=1.0, mask=None):
     p = {**SPECS[kind]["params"], **(params or {})}
     graph = example_graph()
     base = graph["nodes"][0]
+    base.pop("scalars", None)
     nodes = graph["nodes"] = []
 
     def add(key, block, col, row, inputs=None, **options):
@@ -53,7 +55,7 @@ def build(name, mode, params=None, *, source_amplitude=1.0, mask=None):
         add("original", kind, 1, 0 if mode == "original" else 6.5, inputs, **p)
     if mode == "original":
         add("output", "output", 2, 0, {"source": "original"})
-        return graph
+        return seed_graph(graph)
 
     add("coords", "coordinates", 0, 1, scale=p["scale"])
     xy = pins("coords", "x y")
@@ -133,7 +135,7 @@ def build(name, mode, params=None, *, source_amplitude=1.0, mask=None):
         add("output", "output", col+3, 2, dict(source="height_error", ridge="ridge_error"))
     else:
         add("output", "output", col+1, 1, dict(source="rebuilt.height", ridge="rebuilt.ridge"))
-    return graph
+    return seed_graph(graph)
 
 
 if __name__ == "__main__":

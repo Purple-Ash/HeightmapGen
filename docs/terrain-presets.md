@@ -2,9 +2,9 @@
 
 ## Quick start
 
-1. Run `py tools/terrain_graph_editor.py` from the repository root. Open `HeightmapVisualizer/Assets/StreamingAssets/Presets/04-hydraulic-blended.terrain.json`. Click **Refresh previews** for the hydraulic, Blender and Output thumbnails and the final 3D surface.
+1. Run `py tools/terrain_graph_editor.py` from the repository root. Open `HeightmapVisualizer/Assets/StreamingAssets/Presets/14-hydraulic-blended.terrain.json`. Click **Refresh previews** for the hydraulic, Blender and Output thumbnails and the final 3D surface.
 2. Select the hydraulic erosion block. Try setting iterations to 0 and refreshing, then 2 and refreshing. Select **Chunk Blender** to edit the smoothing radius and edge sampling depth. Use **Save to Unity** to save a new file under `StreamingAssets/Presets`. Use a new name to preserve the example.
-3. In the Unity project's SampleScene choose **GraphPreset** in the runtime settings. Use the arrows to select a JSON file or type an absolute path. **Apply & Regenerate** or **R** reloads the file. The inspector also accepts a preset filename. A desktop build reads its own copy of StreamingAssets.
+3. In the Unity project's SampleScene choose **GraphPreset** in the runtime settings. Use the arrows to select a JSON file or type an absolute path. **Apply & Regenerate** or **R** reloads the file. The Inspector and runtime panel show the selected graph’s input fields. Edit **Seed (int)** and regenerate to change the terrain, or use **Reset** to restore the saved value. The Inspector also accepts a preset filename. A desktop build reads its own copy of StreamingAssets.
 4. To render a controlled set, edit `Assets/StreamingAssets/TerrainStudy.json` in the Unity project. In Edit Mode use **Tools → Terrain → Render study batch**. This command uses its own preview scene. It leaves the open scene and the interactive camera alone.
 
 **Save** and **Save to Unity** both write complete editable graphs. PNG export produces a normalized grayscale image with a metadata sidecar. Unity expects the graph. Use different filenames for graphs and PNGs.
@@ -24,7 +24,7 @@ For example, connect two scalar branches to **Combine**, then pass the result th
 
 ### Math after erosion or blending
 
-Open [05-erosion-difference.terrain.json](../HeightmapVisualizer/Assets/StreamingAssets/Presets/05-erosion-difference.terrain.json) for a signed difference map. It connects the original height to **Subtract → first** and the eroded, blended height to **second**. Positive values show terrain that was removed and negative values show terrain that was added. The signed thumbnail centers zero at gray. To isolate erosion alone, connect the hydraulic output directly to **second**.
+Open [06-erosion-difference.terrain.json](../HeightmapVisualizer/Assets/StreamingAssets/Presets/06-erosion-difference.terrain.json) for a signed difference map. It connects the original height to **Subtract → first** and the eroded, blended height to **second**. Positive values show terrain that was removed and negative values show terrain that was added. The signed thumbnail centers zero at gray. To isolate erosion alone, connect the hydraulic output directly to **second**.
 
 **Subtract, Multiply, Combine, Add, Product, Difference, Absolute, Clamp, Power and Smoothstep** accept chunk inputs and can be chained. Use **Combine** to mix two heights with a constant factor or a connected mask. Math uses height only, including when a Blender also carries ridge data. Each branch can contain one Blender. Blending after the math is useful when a branch still has seams.
 

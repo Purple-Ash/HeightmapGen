@@ -15,7 +15,13 @@
         "persistence": 0.5,
         "signed": false
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "warp_x",
@@ -31,7 +37,13 @@
         "persistence": 0.5,
         "signed": true
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
+      }
     },
     {
       "id": "warp_y",
@@ -47,7 +59,13 @@
         "persistence": 0.5,
         "signed": true
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "seed_2",
+          "result"
+        ]
+      }
     },
     {
       "id": "warp",
@@ -85,6 +103,12 @@
       },
       "inputs": {
         "source": "warp"
+      },
+      "scalars": {
+        "seed": [
+          "seed_3",
+          "result"
+        ]
       }
     },
     {
@@ -95,6 +119,78 @@
       "params": {},
       "inputs": {
         "source": "ravines"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -570,
+      "y": 90,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -255,
+      "y": 240,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 61
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "seed_2",
+      "type": "scalar_math",
+      "x": -255,
+      "y": 390,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 215
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "seed_3",
+      "type": "scalar_math",
+      "x": -255,
+      "y": 540,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 894
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
       }
     }
   ],

@@ -58,13 +58,53 @@ can be placed outside the initial viewport, including at negative graph
 coordinates. Right-click empty canvas to choose a block type and place it at
 the pointer.
 
-Every block displays a small preview sampled from two by two chunks at the
+Each terrain block displays a small preview sampled from two by two chunks at the
 current start chunk coordinates. Click **Refresh previews** after changing the
 start coordinates. One channel appears in grayscale. Two channels appear as
 red and green with blue set to zero. Three or more appear as RGB using only
 the first three channels. Each channel is scaled independently for display;
 this scaling does not change generator values or exported data. A disconnected
 block shows a connection hint in place of its preview.
+
+## Input and Scalar Math
+
+Select **Input** and set **Value** to try a new seed. Click **Apply**.
+Clear Value to use **Default** again. Save stores both the default and any
+explicit value. Chunk processing graphs also need **Refresh previews**.
+Presets 01–21 expose a single integer named **Seed**. Where generators
+need different seeds, Scalar Math adds offsets to reproduce the original
+patterns at the default.
+
+[22-multiInputNoise.json](../HeightmapVisualizer/Assets/StreamingAssets/Presets/22-multiInputNoise.json)
+mixes two Brownian noise fields. **BaseSeed** and **DetailSeed** control them
+independently. Set **Blend** to 0 for the base alone or 1 for the detail alone.
+
+Use **Add block → Scalars → Input** for an older graph. Add named integer or
+float rows in its inspector. Names start with a letter or underscore and can
+also include digits. Drag a purple square to a generator's **seed** socket.
+Use **All numeric sockets** to expose other parameters, including teal float
+sockets for scale and amplitude. A right-click disconnects a socket and restores
+the local parameter. You can reuse the same number on many nodes. A number is
+evaluated once per graph. Round sockets carry sampled fields, including the
+output of **Constant value**.
+
+For example, wire **Seed** to one noise block and to **Scalar Math → a**.
+Choose **add** and enter 61 for **b**. Wire **result** to a second noise
+block. A seed of 42 now gives 42 and 103. You can chain these operations.
+
+* Both types support add, subtract, multiply and divide. Integer division
+  truncates toward zero. Zero divisors are rejected.
+* Integers also support remainder, AND, OR, XOR and left and right shifts
+  by 0–63 bits. Right shift preserves the sign. Add, subtract, multiply and
+  left shift wrap at 64 bits. Inputs are signed 64-bit integers. Hydraulic
+  erosion and ordinary integer parameters require signed 32-bit results.
+* Each node's optional `scalars` map connects a parameter name to a pair
+  of source ID and output name, for example `"scalars": {"seed": ["input", "Seed"]}`.
+  The original `params` remain available when a wire is removed.
+
+Rebuild the native DLL after updating and restart Unity. The Unity Inspector,
+runtime controls and Research Capture discover the named inputs from each
+preset. See [the capture guide](research-capture.md).
 
 ## Modular graphs and output sockets
 
@@ -75,7 +115,7 @@ Use **Fit graph** for an overview and zoom in to read the socket labels. The
 Choose a specific socket in **Preview** to isolate it in grayscale. **Signed**
 centers zero at mid-gray. Neither control changes the wires or exported values.
 
-Each wire carries one scalar per sample. **Height** on each of the three
+Each round socket carries one scalar per sample. **Height** on each of the three
 generators gives the complete terrain. **Ridge** is a separate visualization
 field. **Delta** on Grenier and Johansen gives the signed change in output
 units, including any height offset. Grenier also exposes **phase** in radians.
@@ -115,8 +155,8 @@ both explicit slope inputs or derive them from its height input internally.
 in the graph. The combine node adds, multiplies, or mixes two fields; its optional
 mask is a float field in `[0, 1]`. Graphs are directed and cycle-free.
 The editor also exposes the existing Perlin, Brownian, Voronoi, and white-noise
-sources. The legacy Perlin and Brownian implementations currently ignore their
-seed setting, so use **Seeded noise** when the seed must change the pattern.
+sources. Legacy Perlin and Brownian use a seeded permutation when a seed wire is connected.
+Seed zero or an unwired legacy block preserves the original permutation.
 
 The native `createTerrainComponent` factory uses the input, output and
 parameter order in [terrain_components.py](../tools/terrain_components.py).

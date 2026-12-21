@@ -15,7 +15,13 @@
         "persistence": 0.5,
         "signed": false
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "coords",
@@ -130,6 +136,12 @@
         "rounding": "rounding",
         "x": "x",
         "y": "y"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -185,6 +197,40 @@
       "ports": {
         "source": "height",
         "ridge": "ridge"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -580,
+      "y": 50,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -265,
+      "y": 200,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 1080
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
       }
     }
   ],

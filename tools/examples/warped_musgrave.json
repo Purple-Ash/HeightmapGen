@@ -17,7 +17,13 @@
         "gain": 2.0,
         "distortion": 1.0
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "output",
@@ -28,6 +34,21 @@
       "inputs": {
         "source": "ridges"
       }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -225,
+      "y": 90,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
     }
   ],
   "output": "output",

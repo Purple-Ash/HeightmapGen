@@ -100,6 +100,34 @@ TEST_F(PresetTest, MathPreservesChunkBordersAndBlendPolicy) {
     EXPECT_NE(std::string(error).find("chunk math"), std::string::npos);
 }
 
+TEST_F(PresetTest, ScalarInputsResolveBeforeBuildingTheGridAndGenerators) {
+    constexpr auto graph = R"({"version":2, "nodes":[
+        {"id":"source","type":"noise","scalars":{"seed":["mix","result"],"scale":["in","scale"]}},
+        {"id":"blend","type":"blender","scalars":{"blending_radius":["in","radius"]},"inputs":{"source":"source"}},
+        {"id":"mix","type":"scalar_math","params":{"operation":"shift_left","b":35},"scalars":{"a":["in","Seed"]}},
+        {"id":"in","type":"input","fields":[{"name":"Seed","type":"int","default":42,"value":7},
+            {"name":"scale","type":"float","default":0.07},{"name":"radius","type":"int","default":2}]}],
+        "output":"blend","export":{"resolution":17}})";
+    TerrainPresetGrid grid{};
+    ASSERT_TRUE(readTerrainPresetGrid(graph, &grid, error, sizeof(error))) << error;
+    EXPECT_EQ(grid.blendRadius, 2);
+    auto actual = load(graph, 17);
+    ASSERT_NE(actual, nullptr) << error;
+    CommonSettings settings{7ULL << 35, .07f, 1, 17, false};
+    auto base = createScalarNoiseGenerator(ctx, settings, {});
+    auto expected = createBlenderGenerator(ctx, settings, {2, 2, base});
+    std::array<float, 17*17> a{}, b{};
+    getChunk(actual, 1, -1, a.data());
+    getChunk(expected, 1, -1, b.data());
+    EXPECT_EQ(a, b);
+    for (const char* invalid : {R"(["in","scale"])", R"(["mix","result"])", R"(["source","height"])"}) {
+        std::string bad(graph);
+        const std::string from = R"(["in","Seed"])";
+        bad.replace(bad.find(from), from.size(), invalid);
+        EXPECT_FALSE(load(bad.c_str(), 17));
+    }
+}
+
 TEST_F(PresetTest, RejectsInvalidGraphsWithoutAHandle) {
     for (auto graph : {
         R"({"image":"terrain.png"})",

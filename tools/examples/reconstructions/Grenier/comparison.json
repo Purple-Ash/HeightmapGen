@@ -15,7 +15,13 @@
         "persistence": 0.5,
         "signed": false
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "original",
@@ -38,6 +44,12 @@
         "crest_octaves": 4,
         "second_level": true,
         "radial_attenuation": true
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -111,6 +123,12 @@
         "y": "y",
         "dir_x": "x",
         "dir_y": "y"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -158,6 +176,12 @@
         "x": "x",
         "y": "y",
         "phase": "phase"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -217,6 +241,12 @@
         "y": "y",
         "dir_x": "x",
         "dir_y": "y"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -338,6 +368,40 @@
         "ridge": "ridge_error"
       },
       "params": {}
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -580,
+      "y": 50,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -265,
+      "y": 200,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 894
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
     }
   ],
   "output": "output",

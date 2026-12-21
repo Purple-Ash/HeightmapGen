@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from terrain_graph import (DEFAULT_DLL, ROOT, NativeGraph, export_png, sample_height_grid,
+from terrain_scalars import resolve_scalars
+from terrain_graph import (SPECS, DEFAULT_DLL, ROOT, NativeGraph, export_png, sample_height_grid,
                            chunk_nodes, render_chunk_thumbnail,
                            validate_graph)
 
@@ -20,7 +21,7 @@ def read(dll, graph, resolution, coords, ridge=False, reference=False):
 
 
 def verify_math(dll, samples):
-    graph = json.loads((samples / "05-erosion-difference.terrain.json").read_text(encoding="utf-8"))
+    graph = json.loads((samples / "06-erosion-difference.terrain.json").read_text(encoding="utf-8"))
     positions = [(-1, -1), (0, -1)]
     def values(node):
         stride, mask, data = read(dll, {**graph, "output": node}, 17, positions, True)
@@ -29,7 +30,7 @@ def verify_math(dll, samples):
 
     assert chunk_nodes(graph["nodes"]) == {"hydro", "blend", "removed", "out"}
     base, hydro, blend = map(values, ("base", "hydro", "blend"))
-    diff = graph["nodes"][-2]
+    diff = next(n for n in graph["nodes"] if n["id"] == "removed")
     for key, source in (("hydro", hydro), ("blend", blend)):
         diff["inputs"]["second"] = key
         assert values("out") == array("f", (a - b for a, b in zip(base, source)))
@@ -63,8 +64,98 @@ def verify_math(dll, samples):
     print("PASS: arithmetic on chunk heights, masks, branched math, borders and preview")
 
 
+def verify_multi_input_noise(dll, graph):
+    fields = {f["name"]: f for f in next(n for n in graph["nodes"] if n["type"] == "input")["fields"]}
+    assert set(fields) == {"BaseSeed", "DetailSeed", "Blend"}
+    assert fields["BaseSeed"]["default"] != fields["DetailSeed"]["default"]
+
+    def sample(output="out"):
+        return read(dll, {**graph, "output": output}, 33, [(0, 0)])[2][0]
+
+    base, detail, mixed = sample("base"), sample("detail"), sample()
+    assert base != detail and mixed not in (base, detail)
+    for name, branch, other, unchanged in (("BaseSeed", "base", "detail", detail),
+                                           ("DetailSeed", "detail", "base", base)):
+        fields[name]["value"] = 73
+        assert sample() != mixed and sample(other) == unchanged
+        assert sample(branch) != (base if branch == "base" else detail)
+        del fields[name]["value"]
+    for blend, expected in ((0.0, base), (1.0, detail)):
+        fields["Blend"]["value"] = blend
+        assert sample() == expected
+    del fields["Blend"]["value"]
+    assert sample() == mixed
+    print("PASS: independent Brownian seeds, blend endpoints and reset")
+
+
+def verify_scalars(dll, samples):
+    positions = [(-1, 0), (0, 0)]
+    source = dict(id="input", type="input", fields=[
+        dict(name="Seed", type="int", default=42),
+        dict(name="Scale", type="float", default=0.05)])
+    math = dict(id="mixed", type="scalar_math", params=dict(operation="add", b=3),
+                scalars=dict(a=["input", "Seed"]))
+    scale = dict(id="scale", type="scalar_math", dtype="float", params=dict(operation="divide", b=2),
+                 scalars=dict(a=["input", "Scale"]))
+    noise = dict(id="noise", type="noise", params=dict(seed=7),
+                 scalars=dict(seed=["mixed", "result"], scale=["scale", "result"]))
+    graph = dict(version=1, output="noise", nodes=[noise, scale, math, source])
+    def check(seed, frequency=0.025):
+        literal = dict(version=1, output="n", nodes=[dict(id="n", type="noise",
+                       params=dict(seed=seed, scale=frequency))])
+        expected = read(dll, literal, 13, positions)
+        assert read(dll, graph, 13, positions) == expected
+        assert read(dll, graph, 13, positions, reference=True) == expected
+        assert noise["params"]["seed"] == 7
+
+    check(45)
+    source["fields"][0]["value"] = -17
+    source["fields"][1]["value"] = 0.125
+    for op, result in dict(add=-14, subtract=-20, multiply=-51, divide=-5, remainder=-2,
+                           shift_left=-136, shift_right=-3, xor=-20, **{"and": 3, "or": -17}).items():
+        math["params"]["operation"] = op
+        check(result, 0.0625)
+    source["fields"][0]["value"] = 2**53 + 1
+    math["params"]["operation"] = "multiply"
+    check((2**53 + 1) * 3, 0.0625)
+    for op, amount in (("divide", 0), ("shift_right", 64), ("shift_left", -1)):
+        math["params"].update(operation=op, b=amount)
+        try:
+            validate_graph(graph)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Accepted {op} by {amount}")
+    math["params"].update(operation="add", b=1)
+    for wire in (["input", "Scale"], ["input", "Missing"], ["noise", "height"], ["mixed", "result"]):
+        math["scalars"]["a"] = wire
+        try:
+            validate_graph(graph)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Accepted invalid scalar {wire}")
+    for path in [*samples.glob("*.json"), *(ROOT / "tools/examples").rglob("*.json")]:
+        saved = json.loads(path.read_bytes())
+        nodes = validate_graph(saved)
+        if path.name == "22-multiInputNoise.json":
+            verify_multi_input_noise(dll, saved)
+            continue
+        fields, = [n["fields"] for n in nodes.values() if n["type"] == "input"]
+        assert len(fields) == 1 and fields[0]["type"] == "int", path
+        _, original = resolve_scalars(nodes, SPECS)
+        fields[0]["value"] = fields[0]["default"] + 1
+        _, changed = resolve_scalars(nodes, SPECS)
+        for key, node in nodes.items():
+            if "seed" in SPECS[node["type"]]["params"]:
+                assert original[key]["seed"] == node["params"]["seed"], path
+                assert changed[key]["seed"] == original[key]["seed"] + 1, path
+    print("PASS: scalar types, math, defaults, overrides and single-seed presets")
+
+
 def verify(dll):
     samples = ROOT / "HeightmapVisualizer/Assets/StreamingAssets/Presets"
+    verify_scalars(dll, samples)
     verify_math(dll, samples)
     graphs = [path for path in (ROOT / "tools/examples").rglob("*.json")
               if json.loads(path.read_text(encoding="utf-8")).get("version") == 1]
@@ -74,7 +165,7 @@ def verify(dll):
         for ridge in (True, False):
             assert read(dll, graph, 23, positions, ridge) == read(dll, graph, 23, positions, ridge, True), path
     print(f"PASS: {len(graphs)} v1 graphs with and without ridge")
-    for path in sorted(samples.glob("0?-*.terrain.json")):
+    for path in sorted(samples.glob("*.terrain.json")):
         graph = json.loads(path.read_text(encoding="utf-8"))
         e = graph["export"]
         coords = [(e["start_x"] + x, e["start_y"] + y)
@@ -82,7 +173,7 @@ def verify(dll):
         _, _, data = read(dll, graph, e["resolution"], coords, e["ridge"])
         print(path.name, sha256(b"".join(data)).hexdigest())
 
-    blended = json.loads((samples / "04-hydraulic-blended.terrain.json").read_text(encoding="utf-8"))
+    blended = json.loads((samples / "14-hydraulic-blended.terrain.json").read_text(encoding="utf-8"))
     options = dict(dll=dll, resolution=33, chunks_x=3, chunks_y=2, start_x=-2, start_y=-1)
     first = sample_height_grid(blended, **options, workers=1)
     assert first == sample_height_grid(blended, **options, workers=4)
@@ -98,20 +189,20 @@ def verify(dll):
         assert "Chunk Blender" in str(ex)
     else:
         raise AssertionError("A point-sampling operation accepted a chunk stage")
-    layered = json.loads((samples / "02-johansen.terrain.json").read_text(encoding="utf-8"))
+    layered = json.loads((samples / "12-johansen.terrain.json").read_text(encoding="utf-8"))
     layered["version"] = 2
     layered["nodes"].insert(-1, dict(id="blend", type="blender", inputs=dict(source="detail")))
-    layered["nodes"][-1]["inputs"]["source"] = "blend"
+    next(n for n in layered["nodes"] if n["id"] == layered["output"])["inputs"]["source"] = "blend"
     stride, mask, data = read(dll, layered, 33, [(0, 0), (1, 0)], True)
     assert (stride, mask) == (2, 1)
     left, right = [array("f", chunk) for chunk in data]
     assert max(abs(a - b) for a, b in zip(left[-66:], right[:66])) <= 1e-6
-    base = json.loads((samples / "01-base.terrain.json").read_text(encoding="utf-8"))
+    base = json.loads((samples / "11-base.terrain.json").read_text(encoding="utf-8"))
     expected = read(dll, base, 3, positions)
     base["version"] = 2
     base["nodes"].insert(-1, dict(id="model", type="model_erosion",
                                    inputs=dict(source="base"), params=dict(model="identity.onnx")))
-    base["nodes"][-1]["inputs"]["source"] = "model"
+    next(n for n in base["nodes"] if n["id"] == base["output"])["inputs"]["source"] = "model"
     assert read(dll, base, 3, positions) == expected
     print("PASS: threaded preview, PNG, invalid wiring, layered Blender and ONNX identity")
 

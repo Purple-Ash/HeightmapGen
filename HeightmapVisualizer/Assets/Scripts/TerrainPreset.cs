@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Globalization;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -39,12 +43,105 @@ internal sealed class TerrainPreset
 
     private static string Message(byte[] buffer) => Encoding.UTF8.GetString(buffer).TrimEnd('\0');
 
-    internal TerrainPreset(string path, string streamingAssets)
+    internal readonly struct Input
+    {
+        internal readonly string Name, Type, Default;
+        internal Input(JToken field)
+        {
+            Name = (string)field["name"];
+            Type = (string)field["type"];
+            Default = (field["value"] ?? field["default"])?.ToString(Formatting.None);
+            if (string.IsNullOrEmpty(Name) || !TryParse(Default, out _))
+                throw new InvalidDataException("Invalid graph input " + Name);
+        }
+
+        internal bool TryParse(string text, out JToken number)
+        {
+            number = null;
+            if (Type == "int" && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long i))
+                number = new JValue(i);
+            if (Type == "float" && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                && Math.Abs(d) <= float.MaxValue)
+                number = new JValue(d);
+            return number != null;
+        }
+    }
+
+    [Serializable]
+    internal sealed class Overrides
+    {
+        [Serializable]
+        private sealed class Entry
+        {
+            public string file, name, type, value;
+        }
+
+        // Strings preserve 64-bit seeds through Unity profile serialization.
+#if UNITY_5_3_OR_NEWER
+        [UnityEngine.SerializeField]
+#endif
+        private List<Entry> entries = new List<Entry>();
+
+        private Entry Find(string file, Input input) => entries.Find(e =>
+            e.file == file && e.name == input.Name && e.type == input.Type);
+
+        internal string Get(string file, Input input) => Find(file, input)?.value;
+
+        internal void Set(string file, Input input, string value)
+        {
+            var entry = Find(file, input);
+            if (string.IsNullOrEmpty(value)) { entries.Remove(entry); return; }
+            if (!input.TryParse(value, out var number)) throw new InvalidDataException("Invalid input " + input.Name);
+            if (entry == null)
+            {
+                entry = new Entry { file = file, name = input.Name, type = input.Type };
+                entries.Add(entry);
+            }
+            entry.value = number.ToString(Formatting.None);
+        }
+
+        internal string Apply(string file, string source)
+        {
+            if (!entries.Exists(e => e.file == file)) return source;
+            var graph = JObject.Parse(source);
+            foreach (var field in Fields(graph))
+            {
+                var input = new Input(field);
+                string value = Get(file, input);
+                if (value == null) continue;
+                if (!input.TryParse(value, out var number)) throw new InvalidDataException("Invalid input " + input.Name);
+                field["value"] = number;
+            }
+            return graph.ToString(Formatting.None);
+        }
+    }
+
+    private static IEnumerable<JToken> Fields(JObject graph)
+    {
+        foreach (var node in graph["nodes"] ?? throw new InvalidDataException("Missing graph nodes"))
+            if ((string)node["type"] == "input")
+                foreach (var field in node["fields"] ?? throw new InvalidDataException("Missing input fields"))
+                    yield return field;
+    }
+
+    internal static List<Input> Inputs(string path, string streamingAssets)
+    {
+        var result = new List<Input>();
+        foreach (var field in Fields(JObject.Parse(File.ReadAllText(FilePath(path, streamingAssets)))))
+            result.Add(new Input(field));
+        return result;
+    }
+
+    internal static string FilePath(string path, string streamingAssets) =>
+        Path.IsPathRooted(path) ? path : Path.Combine(streamingAssets, "Presets", path);
+
+    internal TerrainPreset(string path, string streamingAssets, Overrides overrides = null)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Choose a terrain graph JSON file.");
         modelDirectory = streamingAssets;
-        string file = Path.IsPathRooted(path) ? path : Path.Combine(streamingAssets, "Presets", path);
-        json = File.ReadAllText(file);
+        string file = FilePath(path, streamingAssets);
+        string source = File.ReadAllText(file);
+        json = overrides?.Apply(path, source) ?? source;
         if (json.IndexOf('\0') >= 0) throw new InvalidDataException("Unexpected null in graph JSON");
         byte[] error = new byte[ErrorSize];
         try

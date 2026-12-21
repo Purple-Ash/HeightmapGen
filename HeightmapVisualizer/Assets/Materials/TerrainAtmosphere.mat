@@ -35,9 +35,9 @@ Material:
     - _DistanceFogOpacity: 1
     - _DistanceFogStart: 93.9
     - _GroundFogBaseHeight: -0.65
-    - _GroundFogDensity: 0.0883
+    - _GroundFogDensity: 0.0265
     - _GroundFogHeight: 9.4
-    - _GroundFogOpacity: 1
+    - _GroundFogOpacity: 0.574
     - _Saturation: 1.4
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}

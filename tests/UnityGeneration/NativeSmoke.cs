@@ -171,9 +171,9 @@ static class NativeSmoke
     static void Presets()
     {
         string streaming = Path.GetFullPath("HeightmapVisualizer/Assets/StreamingAssets");
-        foreach (var file in new[] { "01-base.terrain.json", "02-johansen.terrain.json",
-                                    "03-grenier.terrain.json", "04-hydraulic-blended.terrain.json",
-                                    "05-erosion-difference.terrain.json" })
+        foreach (var file in new[] { "11-base.terrain.json", "12-johansen.terrain.json",
+                                    "13-grenier.terrain.json", "14-hydraulic-blended.terrain.json",
+                                    "06-erosion-difference.terrain.json" })
         {
             var preset = new TerrainPreset(file, streaming);
             var grid = preset.Window;

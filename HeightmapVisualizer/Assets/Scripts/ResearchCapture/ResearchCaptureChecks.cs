@@ -58,6 +58,20 @@ internal static class ResearchCaptureChecks
                     $"Unexpected world dimensions for {file} • {span:G9} vs {size:G9}, height {d.heightScale:G9}");
             }
             CheckHeights(p, copy);
+            CheckSingleChunkInputs();
+            CheckMultiInputNoise();
+            const string sample = "11-base.terrain.json";
+            var input = TerrainPreset.Inputs(sample, Application.streamingAssetsPath).Single();
+            p.inputs.Set(sample, input, "9007199254740993");
+            EditorJsonUtility.FromJsonOverwrite(EditorJsonUtility.ToJson(p), copy);
+            Check(copy.inputs.Get(sample, input) == "9007199254740993" &&
+                copy.inputs.Get("01-erosion.json", input) == null, "Seed lost or applied to another graph.");
+            var changed = new ResearchTerrain(sample, size, 45, copy.inputs);
+            Check(changed.Graph.Contains("9007199254740993"), "Archive missing the effective seed.");
+            copy.inputs.Set(sample, input, null);
+            Check(new ResearchTerrain(sample, size, 45, copy.inputs).Data.graphSha256 != changed.Data.graphSha256,
+                "Reset did not restore the preset.");
+            p.inputs.Set(sample, input, null);
             CheckModel("07-BPGenerator.json", "best_step6126.onnx", true);
             CheckModel("08-Model-Erosion.json", "erosion_model.onnx", false);
 
@@ -87,6 +101,64 @@ internal static class ResearchCaptureChecks
             Debug.Log("PASS research capture • model parity, camera replay, dimensions and reversed visualization order");
         }
         finally { Object.DestroyImmediate(p); Object.DestroyImmediate(copy); }
+    }
+
+    private static void CheckMultiInputNoise()
+    {
+        const string file = "22-multiInputNoise.json";
+        var fields = TerrainPreset.Inputs(file, Application.streamingAssetsPath);
+        var overrides = new TerrainPreset.Overrides();
+        overrides.Set(file, fields.Single(f => f.Name == "BaseSeed"), "22");
+        overrides.Set(file, fields.Single(f => f.Name == "DetailSeed"), "71");
+        overrides.Set(file, fields.Single(f => f.Name == "Blend"), "0.75");
+        var graph = new TerrainPreset(file, Application.streamingAssetsPath, overrides);
+        var loaded = Newtonsoft.Json.Linq.JObject.Parse(graph.Json)["nodes"].Single(n => (string)n["type"] == "input")["fields"];
+        Check((long)loaded.Single(f => (string)f["name"] == "BaseSeed")["value"] == 22 &&
+              (long)loaded.Single(f => (string)f["name"] == "DetailSeed")["value"] == 71 &&
+              (double)loaded.Single(f => (string)f["name"] == "Blend")["value"] == 0.75,
+            "Multi-input noise lost a seed or the blend factor.");
+    }
+
+    private static void CheckSingleChunkInputs()
+    {
+        var seen = new HashSet<string>();
+        foreach (string name in new[] { "SingleChunk", "SingleChunk-BP" })
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<ResearchCaptureProfile>(
+                $"Assets/Prefabs/Research-Profile-{name}.asset");
+            Check(asset != null, "Missing capture profile " + name);
+            var profile = Object.Instantiate(asset);
+            var inspector = Editor.CreateEditor(profile);
+            var copy = ScriptableObject.CreateInstance<ResearchCaptureProfile>();
+            try
+            {
+                Check(inspector is ResearchProfileInputEditor, "Missing profile input editor");
+                foreach (string file in profile.generators)
+                {
+                    var input = TerrainPreset.Inputs(file, Application.streamingAssetsPath).Single();
+                    Check(input.Name == "Seed" && input.Type == "int", "Missing Seed on " + file);
+                    profile.inputs.Set(file, input, "8675309");
+                    seen.Add(file);
+                }
+                EditorJsonUtility.FromJsonOverwrite(EditorJsonUtility.ToJson(profile), copy);
+                foreach (string file in copy.generators)
+                {
+                    var input = TerrainPreset.Inputs(file, Application.streamingAssetsPath).Single();
+                    var changed = new TerrainPreset(file, Application.streamingAssetsPath, copy.inputs);
+                    Check(changed.Json.Contains("8675309"), "Seed override lost on " + file);
+                    copy.inputs.Set(file, input, null);
+                    var reset = new TerrainPreset(file, Application.streamingAssetsPath, copy.inputs);
+                    Check(!reset.Json.Contains("8675309"), "Reset failed on " + file);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(inspector);
+                Object.DestroyImmediate(copy);
+                Object.DestroyImmediate(profile);
+            }
+        }
+        Check(seen.Count == 7, "Expected seven single-chunk generators across the two profiles.");
     }
 
     private static void CheckCameraModes(ResearchCaptureProfile p)
@@ -145,7 +217,7 @@ internal static class ResearchCaptureChecks
         {
             var preset = new TerrainPreset(graph, Application.streamingAssetsPath);
             var settings = new HeightmapGenAPI.CommonSettings {
-                resolution = preset.Window.Resolution, scale = 0.05f / 100f, seed = 0, amplitude = 1
+                resolution = preset.Window.Resolution, scale = 0.002f, seed = 0, amplitude = 1
             };
             string path = Path.Combine(Application.streamingAssetsPath, model);
             var direct = bp
@@ -154,11 +226,20 @@ internal static class ResearchCaptureChecks
                     modelPath = path, baseGeneratorImpl = HeightmapGenAPI.createBrownianPerlinGenerator(ctx, settings)
                 });
             Check(direct != IntPtr.Zero, "Missing model " + model);
+            if (bp)
+                direct = HeightmapGenAPI.createBlenderGenerator(ctx, settings, new HeightmapGenAPI.BlenderSettings {
+                    blendingRadius = 3, edgeSamplingRadius = 2, baseGeneratorImpl = direct
+                });
             var expected = new float[settings.resolution * settings.resolution];
             var actual = new float[expected.Length];
             TerrainPreset.Read(direct, 1, 0, expected);
             TerrainPreset.Read(preset.Create(ctx, false), 1, 0, actual);
             Check(expected.SequenceEqual(actual), graph + " differs from the built-in generator.");
+            var overrides = new TerrainPreset.Overrides();
+            overrides.Set(graph, TerrainPreset.Inputs(graph, Application.streamingAssetsPath).Single(), "73");
+            var changed = new TerrainPreset(graph, Application.streamingAssetsPath, overrides);
+            TerrainPreset.Read(changed.Create(ctx, false), 1, 0, actual);
+            Check(!expected.SequenceEqual(actual), graph + " ignored its input seed.");
         }
         finally { HeightmapGenAPI.destroyContext(ctx); }
     }

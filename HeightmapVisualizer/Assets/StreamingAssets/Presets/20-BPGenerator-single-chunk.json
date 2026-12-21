@@ -12,7 +12,13 @@
       "x": -226,
       "y": 53,
       "inputs": {},
-      "ports": {}
+      "ports": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "output",
@@ -42,6 +48,21 @@
       "ports": {
         "source": "height"
       }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -541,
+      "y": 53,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 0
+        }
+      ]
     }
   ],
   "output": "output",

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
+from terrain_scalars import KINDS, resolve_scalars, seed_graph
 from terrain_components import COMPONENTS, OPTIONAL, sockets
 
 
@@ -27,6 +28,8 @@ BUILD_DLL = ROOT / "HeightmapGenerator" / "build" / "Release" / "HeightmapGen.dl
 
 
 SPECS: dict[str, dict[str, Any]] = {
+    "input": {"title": "Input", "inputs": [], "params": {}},
+    "scalar_math": {"title": "Scalar Math", "inputs": [], "params": {"operation": "add", "a": 0, "b": 1}},
     "output": {"title": "Output", "inputs": ["source", "ridge"], "params": {}},
     "world_x": {"title": "World X", "inputs": [], "params": {
         "scale": 1.0, "amplitude": 1.0}},
@@ -200,7 +203,7 @@ def example_graph() -> dict[str, Any]:
                 "params": {**SPECS[kind]["params"], **(params or {})},
                 "inputs": inputs or {}}
 
-    return {"version": 1, "nodes": [
+    return seed_graph({"version": 1, "nodes": [
         node("base", "noise", 60, 90, params={"seed": 42, "scale": 0.012, "octaves": 5}),
         node("warp_x", "noise", 60, 360, params={"seed": 103, "scale": 0.004,
                                                 "octaves": 2, "signed": True}),
@@ -211,7 +214,7 @@ def example_graph() -> dict[str, Any]:
         node("ravines", "grenier", 680, 200, inputs={"source": "warp"}),
         node("output", "output", 990, 200, inputs={"source": "ravines"}),
     ], "output": "output", "export": {"resolution": 127, "chunks_x": 2,
-        "chunks_y": 2, "start_x": 0, "start_y": 0, "workers": 4, "ridge": True}}
+        "chunks_y": 2, "start_x": 0, "start_y": 0, "workers": 4, "ridge": True}})
 
 
 def chunk_nodes(nodes: list[dict]) -> set[str]:
@@ -277,7 +280,8 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
                 raise ValueError(f"Invalid socket on {source} feeding {node['id']}.{port}")
     chunk_nodes(graph["nodes"])
     output = graph.get("output")
-    if output not in by_id:
+    resolve_scalars(by_id, SPECS)
+    if output not in by_id or by_id[output]["type"] in KINDS:
         raise ValueError("Select a valid output node")
     visited: set[str] = set()
     visiting: set[str] = set()
@@ -359,6 +363,9 @@ class NativeGraph:
             else:
                 if graph["version"] == 2:
                     raise ValueError("Chunk processing requires a rebuilt HeightmapGen DLL")
+                _, bindings = resolve_scalars(self.nodes, SPECS)
+                self.nodes = {key: {**n, "params": {**n.get("params", {}), **bindings[key]}}
+                              for key, n in self.nodes.items()}
                 self.output = self._build(graph["output"])
             self.stride = self.dll.getOutputStride(self.output)
             self.layer_mask = self.dll.getOutputLayerMask(self.output)

@@ -17,6 +17,12 @@
         "offset": 1.0,
         "gain": 2.0,
         "distortion": 1.0
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
       }
     },
     {
@@ -28,6 +34,21 @@
         "source": "original"
       },
       "params": {}
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": 65,
+      "y": 50,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
     }
   ],
   "output": "output",

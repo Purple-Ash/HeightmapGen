@@ -16,7 +16,13 @@
         "signed": false
       },
       "inputs": {},
-      "ports": {}
+      "ports": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "erosion",
@@ -46,6 +52,21 @@
       "ports": {
         "source": "height"
       }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -255,
+      "y": 60,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
     }
   ],
   "output": "output",

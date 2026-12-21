@@ -78,10 +78,11 @@ public:
 
 class PerlinGeneratorImpl : public GeneratorImpl {
 	friend class BrownianPerlinGeneratorImpl;
+	std::array<int, 512> permutation;
 	float getHeight(Vec2Int pos) override;
 
 public:
-	PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
+	PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded = false);
 };
 
 class BrownianPerlinGeneratorImpl : public GeneratorImpl {
@@ -95,7 +96,7 @@ class BrownianPerlinGeneratorImpl : public GeneratorImpl {
 	float getHeight(Vec2Int pos) override;
 
 public:
-	BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
+	BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded = false);
 };
 
 class VoronoiGeneratorImpl : public GeneratorImpl {

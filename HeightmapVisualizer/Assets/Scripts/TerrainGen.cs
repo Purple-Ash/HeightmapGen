@@ -71,6 +71,11 @@ public class TerrainGen : MonoBehaviour
     private float displayedSpacing;
     private float PresetHeight => heightUnits * PresetWorldScale;
 
+#if UNITY_5_3_OR_NEWER
+    [SerializeField, HideInInspector]
+#endif
+    internal TerrainPreset.Overrides GraphInputs = new TerrainPreset.Overrides();
+
     [Header("Graph preset")]
     [GeneratorSpecific(GeneratorType.GraphPreset)]
     [Tooltip("Filename in StreamingAssets/Presets or an absolute graph JSON path. Apply reloads from disk.")]
@@ -384,7 +389,7 @@ public class TerrainGen : MonoBehaviour
                 if (!(sampleSpacing > 0) || !(heightUnits > 0) ||
                     float.IsInfinity(sampleSpacing) || float.IsInfinity(heightUnits))
                     throw new ArgumentException("Preset spacing and height units must be finite and positive.");
-                preset = new TerrainPreset(presetFile, Application.streamingAssetsPath);
+                preset = new TerrainPreset(presetFile, Application.streamingAssetsPath, GraphInputs);
                 generationChunkCount = new Vector2Int(preset.Window.Width, preset.Window.Height);
                 generationUsesBlender = false;
                 generationScale = sampleSpacing * PresetWorldScale;

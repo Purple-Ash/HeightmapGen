@@ -11,9 +11,29 @@ Open **SampleScene** in the Unity Editor, stop Play Mode and choose **Tools → 
 5. **Save profile…** stores a Unity asset. Select it in the toolbar to load a working copy. **Reload** discards edits to that copy. **Open run…** restores settings from a previous `private/profile.json`. Both use the current graph files, model weights and prefab assets. Keep those versions with the study to reproduce it.
 6. Click **Generate**. The Editor builds one terrain at a time in a separate preview scene. A blended hydraulic request may compute nine neighboring chunks before the first image. Cancellation waits for the current native read. Interrupted output stays under `incomplete`. **Show last run** reveals the completed folder.
 
+## Graph inputs
+
+For the single-chunk presets, select **Research-Profile-SingleChunk** or
+**Research-Profile-SingleChunk-BP** in `Assets/Prefabs`. The Inspector shows
+a **Seed (int)** field for each generator in that profile. After changing a
+profile asset, click **Reload** in Research Capture if it is already open.
+
+For **22-multiInputNoise.json**, **BaseSeed** controls the broad hills and
+**DetailSeed** controls the finer features. **Blend** sets the share of the
+detail layer, from 0 to 1. Its default of 0.3 mixes in 30% detail.
+
+Under each selected generator, edit **Seed (int)** or any other declared inputs.
+Press Enter or leave the field to commit the edit. **Reset** follows the saved
+graph value again. An input without a saved value uses its declared default.
+These controls change the terrain independently of **Camera seed**.
+
+Profiles remember overrides by file, input name and type. Preview and Generate
+use the same overrides. The private archive includes the graph with the effective
+inputs for each generator. The original preset files stay unchanged.
+
 ## Set height per generator
 
-In **Generators**, enter the **Height Units** value you used in the interactive GraphPreset viewer beside the corresponding filename. Each row, including the AI recipes, follows **Default height units** (45 initially) until edited. **Reset** on a row makes it follow the default again. Changing the default leaves custom values alone.
+In **Generators**, check a preset to show **Scale (height units)** and its graph inputs below the filename. Uncheck it to hide those controls. Scale corresponds to **Height Units** in the interactive GraphPreset viewer. Each generator follows **Default height units** (45 initially) until edited. **Reset** on a row makes it follow the default again. Changing the default leaves custom values alone.
 
 The profile keeps overrides by filename even when you deselect or reorder sources. **Save profile…** and **Open run…** preserve the values. Older runs use their saved shared value. A renamed file starts with the default. These settings affect previews and exports without editing the graph, model, interactive scene or camera poses.
 

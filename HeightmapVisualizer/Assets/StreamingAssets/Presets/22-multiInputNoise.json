@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "input",
+      "type": "input",
+      "x": 30,
+      "y": 215,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "BaseSeed",
+          "type": "int",
+          "default": 42
+        },
+        {
+          "name": "Blend",
+          "type": "float",
+          "default": 0.3
+        },
+        {
+          "name": "DetailSeed",
+          "type": "int",
+          "default": 137
+        }
+      ]
+    },
+    {
+      "id": "base",
+      "type": "legacy_brownian",
+      "x": 360,
+      "y": 15,
+      "inputs": {},
+      "params": {
+        "seed": 42,
+        "scale": 0.004,
+        "amplitude": 1.0
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "BaseSeed"
+        ]
+      }
+    },
+    {
+      "id": "detail",
+      "type": "legacy_brownian",
+      "x": 360,
+      "y": 380,
+      "inputs": {},
+      "params": {
+        "seed": 137,
+        "scale": 0.018,
+        "amplitude": 1.0
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "DetailSeed"
+        ]
+      }
+    },
+    {
+      "id": "mix",
+      "type": "combine",
+      "x": 700,
+      "y": 190,
+      "inputs": {
+        "first": "base",
+        "second": "detail"
+      },
+      "params": {
+        "operation": "mix",
+        "factor": 0.3
+      },
+      "scalars": {
+        "factor": [
+          "input",
+          "Blend"
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "output",
+      "x": 1030,
+      "y": 190,
+      "inputs": {
+        "source": "mix"
+      },
+      "params": {}
+    }
+  ],
+  "output": "out",
+  "export": {
+    "resolution": 512,
+    "chunks_x": 1,
+    "chunks_y": 1,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": false
+  }
+}

@@ -15,7 +15,13 @@
         "persistence": 0.5,
         "signed": false
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "out",
@@ -26,6 +32,21 @@
       "inputs": {
         "source": "base"
       }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -275,
+      "y": 60,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
     }
   ],
   "output": "out",

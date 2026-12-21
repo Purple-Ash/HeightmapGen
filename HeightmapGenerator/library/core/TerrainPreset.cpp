@@ -48,6 +48,108 @@ int integer(const Json& value, const string& name, int min = INT32_MIN, int max 
     return value.get<int>();
 }
 
+// Scalars are evaluated once, before grid inspection and generator creation.
+// Keep integers out of floating-point buffers, including during seed mixing.
+Json scalar(const Json& value, const string& type) {
+    if (type == "int") {
+        require(value.is_number_integer() && (!value.is_number_unsigned() ||
+            value.get<uint64_t>() <= INT64_MAX), "Expected signed 64-bit scalar");
+        return value.get<int64_t>();
+    }
+    require(type == "float" && value.is_number() && std::isfinite(value.get<float>()),
+        "Expected finite float scalar");
+    return value.get<double>();
+}
+
+Json calculate(const string& op, const Json& a, const Json& b) {
+    if (a.is_number_float()) {
+        double x = a.get<double>(), y = b.get<double>();
+        if (op == "add") return scalar(x + y, "float");
+        if (op == "subtract") return scalar(x - y, "float");
+        if (op == "multiply") return scalar(x * y, "float");
+        require(op == "divide" && y != 0, "Invalid float operation or zero divisor");
+        return scalar(x / y, "float");
+    }
+    int64_t x = a.get<int64_t>(), y = b.get<int64_t>();
+    // Unsigned intermediates give defined two's complement wrapping.
+    if (op == "add") return int64_t(uint64_t(x) + uint64_t(y));
+    if (op == "subtract") return int64_t(uint64_t(x) - uint64_t(y));
+    if (op == "multiply") return int64_t(uint64_t(x) * uint64_t(y));
+    if (op == "xor") return x ^ y;
+    if (op == "and") return x & y;
+    if (op == "or") return x | y;
+    if (op == "shift_left" || op == "shift_right") {
+        require(y >= 0 && y < 64, "Shift count must be between 0 and 63");
+        return op == "shift_left" ? int64_t(uint64_t(x) << y) : x >> y;
+    }
+    require((op == "divide" || op == "remainder") && y != 0, "Invalid integer operation or zero divisor");
+    if (x == INT64_MIN && y == -1) {
+        require(op == "remainder", "Integer division overflow");
+        return 0;
+    }
+    return op == "divide" ? x / y : x % y;
+}
+
+void resolveScalars(Json& graph) {
+    std::map<string, Json*> nodes;
+    std::map<std::pair<string, string>, Json> values;
+    bool hasInput = false;
+    for (auto& n : graph.at("nodes")) {
+        const string id = n.at("id"), type = n.at("type");
+        require(!id.empty() && nodes.emplace(id, &n).second && schema().contains(type),
+            id + ": unknown type or duplicate id");
+        if (type == "input" || type == "scalar_math") {
+            require(graph.at("output") != id && n.value("inputs", Json::object()).empty() &&
+                n.value("ports", Json::object()).empty(), id + ": expected scalar connections only");
+        }
+        if (type != "input") continue;
+        require(!hasInput && n.at("fields").is_array(), "Use a single Input block");
+        hasInput = true;
+        for (const auto& f : n.at("fields")) {
+            const string name = f.at("name"), kind = f.at("type");
+            auto fallback = scalar(f.at("default"), kind);
+            require(!name.empty() && values.emplace(std::make_pair(id, name),
+                f.contains("value") ? scalar(f.at("value"), kind) : fallback).second,
+                "Invalid or duplicate input " + name);
+        }
+    }
+
+    std::set<string> active, done;
+    auto visit = [&](auto&& self, const string& id) -> void {
+        if (done.count(id)) return;
+        require(active.size() < 128 && active.insert(id).second, id + ": scalar cycle or excessive depth");
+        auto& n = *nodes.at(id);
+        const string type = n.at("type");
+        const auto& defaults = schema().at(type).at("params");
+        const bool math = type == "scalar_math";
+        const string kind = n.value("dtype", "int");
+        auto params = n.value("params", Json::object());
+        auto links = n.value("scalars", Json::object());
+        require(params.is_object() && links.is_object(), id + ": malformed parameters or scalar links");
+        for (const auto& [key, link] : links.items()) {
+            const auto& def = defaults.at(key);
+            require(def.is_number() && link.is_array() && link.size() == 2, id + ": invalid scalar " + key);
+            const string parent = link.at(0), pin = link.at(1);
+            require(nodes.count(parent), "Missing scalar node " + parent);
+            self(self, parent);
+            auto it = values.find({parent, pin});
+            require(it != values.end() && it->second.is_number_integer() ==
+                (math ? kind == "int" : def.is_number_integer()), id + ": wrong scalar type for " + key);
+            params[key] = it->second;
+        }
+        if (math) {
+            auto arg = [&](const char* key) { return scalar(params.value(key, defaults.at(key)), kind); };
+            values[{id, "result"}] = calculate(params.value("operation", "add"), arg("a"), arg("b"));
+            // Scalar nodes have no terrain sockets and never reach the factory.
+            n["params"] = Json::object();
+        } else if (!links.empty()) n["params"] = std::move(params);
+        active.erase(id);
+        done.insert(id);
+    };
+    for (auto& [id, n] : nodes)
+        if (n->contains("scalars") || n->at("type") == "scalar_math") visit(visit, id);
+}
+
 Json parse(const char* text) {
     require(text && *text, "Empty terrain preset");
     auto graph = Json::parse(text, [](int depth, auto, auto&) {
@@ -59,6 +161,7 @@ Json parse(const char* text) {
         graph.contains("output") && graph.at("output").is_string(),
         "Expected a saved terrain graph (not PNG export metadata)");
     integer(graph.at("version"), "version", 1, 2);
+    resolveScalars(graph);
     return graph;
 }
 
@@ -71,6 +174,7 @@ struct Node {
     string kind;
     Json params, links, ports;
     Generator handle = nullptr;
+    bool scalarSeed = false;
     bool visiting = false;
     bool needsRidge = false;
     bool chunk = false;
@@ -274,6 +378,10 @@ class Builder {
                     op.parameters[i++] = value.is_boolean() ? float(value.get<bool>()) : value.get<float>();
             return createTerrainComponent(ctx, c, op);
         }
+        if (n.scalarSeed && k == "legacy_perlin")
+            return ctx->registerGenerator(std::make_shared<PerlinGeneratorImpl>(ctx, c, true));
+        if (n.scalarSeed && k == "legacy_brownian")
+            return ctx->registerGenerator(std::make_shared<BrownianPerlinGeneratorImpl>(ctx, c, true));
         if (k == "legacy_perlin") return createPerlinGenerator(ctx, c);
         if (k == "legacy_brownian") return createBrownianPerlinGenerator(ctx, c);
         if (k == "white_noise") return createWhiteNoiseGenerator(ctx, c);
@@ -371,6 +479,7 @@ public:
             require(graph.at("version") == 2 || !spec.at("chunk").get<bool>(), id + ": chunk nodes require version 2");
             auto& n = nodes[id];
             n.kind = k;
+            n.scalarSeed = data.contains("scalars") && data.at("scalars").contains("seed");
             n.links = data.value("inputs", Json::object());
             n.ports = data.value("ports", Json::object());
             n.params = spec.at("params");

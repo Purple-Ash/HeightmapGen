@@ -20,7 +20,7 @@ float fade(float t) {
 	return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-constexpr auto p = [] {
+constexpr auto legacyPermutation = [] {
 	constexpr std::array<int, 256> permutation = {
 		151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,
 		140,36,103,30,69,142,8,99,37,240,21,10,23,190,6,148,
@@ -48,7 +48,15 @@ constexpr auto p = [] {
 	return result;
 }();
 
-PerlinGeneratorImpl::PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {
+PerlinGeneratorImpl::PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded)
+    : GeneratorImpl(ctx, settings), permutation(legacyPermutation) {
+    // Preserve unbound legacy graphs and the seed-zero model erosion baseline.
+    if (seeded && settings.seed != 0) {
+        uint64_t counter = settings.seed;
+        for (int i = 255; i > 0; --i)
+            std::swap(permutation[i], permutation[worldNoise::mix(counter++) % (i + 1)]);
+        std::copy_n(permutation.begin(), 256, permutation.begin() + 256);
+    }
 }
 
 
@@ -66,6 +74,7 @@ float PerlinGeneratorImpl::getHeight(Vec2Int pos) {
 	float u = fade(x);
 	float v = fade(y);
 
+	const auto& p = permutation;
 	int A = p[X] + Y;
 	int B = p[X + 1] + Y;
 
@@ -79,7 +88,7 @@ float PerlinGeneratorImpl::getHeight(Vec2Int pos) {
 }
 
 
-BrownianPerlinGeneratorImpl::BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) : GeneratorImpl(ctx, settings) {
+BrownianPerlinGeneratorImpl::BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded) : GeneratorImpl(ctx, settings) {
 	float frequency = 1.0f;
 	float currentAmplitude = 1.0f;
 	this->amplitude = 0;
@@ -93,7 +102,7 @@ BrownianPerlinGeneratorImpl::BrownianPerlinGeneratorImpl(ContextImpl* ctx, const
 				.resolution = settings.resolution,
 				.cacheable = settings.cacheable
 		};
-		octaves.push_back(std::make_unique<PerlinGeneratorImpl>(ctx, newSettings));
+		octaves.push_back(std::make_unique<PerlinGeneratorImpl>(ctx, newSettings, seeded));
 		frequency *= lacunarity;
 
 		amplitude += currentAmplitude;

@@ -1,6 +1,16 @@
 """Each block type has a short description and its main equations."""
 
 BLOCK_HELP = {
+    "input": (
+        "Expose named graph-wide numbers. Purple squares carry integers and teal squares carry "
+        "floats. Use one integer to drive multiple seeds.",
+        "number = Value if supplied, otherwise Default",
+    ),
+    "scalar_math": (
+        "Calculate one number for the entire graph. Connect either operand or type it. "
+        "Integer operations include shifts and bitwise AND, OR and XOR.",
+        "result = a op b",
+    ),
     # Terrain
     "musgrave": (
         "Sums ridges across octaves. Each octave sets the next layer’s weight. "
@@ -68,14 +78,12 @@ BLOCK_HELP = {
         "Signed off    height = amplitude × (n + 1) / 2",
     ),
     "legacy_perlin": (
-        "Generates smooth 2D noise for older terrain graphs. The pattern is fixed and ignores "
-        "the seed.",
+        "Generates smooth 2D noise for older terrain graphs. A wired seed changes the pattern.",
         "p = scale × (X, Y)\n"
         "height = amplitude × (Perlin(p) + 1) / 2",
     ),
     "legacy_brownian": (
-        "Blends four fixed layers of Legacy Perlin for a rougher surface. The seed has no "
-        "effect.",
+        "Blends four fixed layers of Legacy Perlin for a rougher surface. A wired seed controls all four layers.",
         "P(k) = Legacy Perlin at k × scale\n"
         "sum = P(1) + P(2)/2 + P(4)/4 + P(8)/8\n"
         "height = sum / 1.875",

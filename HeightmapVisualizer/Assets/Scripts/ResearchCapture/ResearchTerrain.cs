@@ -27,9 +27,9 @@ internal sealed class ResearchTerrain
     public readonly Info Data;
     internal string Graph => preset.Json;
 
-    public ResearchTerrain(string file, Vector2 size, float heightUnits)
+    public ResearchTerrain(string file, Vector2 size, float heightUnits, TerrainPreset.Overrides inputs = null)
     {
-        preset = new TerrainPreset(file, Application.streamingAssetsPath);
+        preset = new TerrainPreset(file, Application.streamingAssetsPath, inputs);
         var g = preset.Window;
         int w = checked(g.Width * (g.Resolution - 1) + 1);
         int h = checked(g.Height * (g.Resolution - 1) + 1);

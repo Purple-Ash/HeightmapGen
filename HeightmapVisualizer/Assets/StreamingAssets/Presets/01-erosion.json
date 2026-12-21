@@ -16,7 +16,13 @@
         "signed": false
       },
       "inputs": {},
-      "ports": {}
+      "ports": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "output",
@@ -58,6 +64,46 @@
       },
       "ports": {
         "source": "height"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -509,
+      "y": -24,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -194,
+      "y": 126,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": -42
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
       }
     }
   ],

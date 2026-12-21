@@ -122,7 +122,7 @@ public static class TerrainResearchCapture
         if (p.descriptiveNames && preview == null) CheckNames(p);
         var poses = p.CameraPoses();
         var size = p.Footprint();
-        var terrains = p.generators.Select(file => new ResearchTerrain(file, size, p.HeightUnitsFor(file))).ToArray();
+        var terrains = p.generators.Select(file => new ResearchTerrain(file, size, p.HeightUnitsFor(file), p.inputs)).ToArray();
         var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/GroundVisualisation.mat");
         Check(material && material.shader.isSupported, "Missing default terrain material.");
         int total = p.Count, done = 0;

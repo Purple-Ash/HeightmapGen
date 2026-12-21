@@ -148,7 +148,7 @@ Builds seeded 2D fractal gradient noise. Start at `(X,Y) × scale`. Each octave 
 
 ### Legacy Perlin
 
-Samples a 2D gradient field at `scale × (X,Y)` with a fixed 256-entry permutation table, quintic interpolation and corner gradients of the form `±u ± 2v`. Returns `amplitude × (noise + 1) / 2` without a final clamp. The seed field has no effect. Use this block to reproduce older terrain.
+Samples a 2D gradient field at `scale × (X,Y)` with a fixed 256-entry permutation table, quintic interpolation and corner gradients of the form `±u ± 2v`. Returns `amplitude × (noise + 1) / 2` without a final clamp. A wired integer shuffles the table deterministically. Seed zero and disconnected seeds keep the original permutation. Use this block to reproduce older terrain.
 
 - **Inputs**  None
 - **Outputs**  `height`
@@ -157,7 +157,7 @@ Samples a 2D gradient field at `scale × (X,Y)` with a fixed 256-entry permutati
 
 ### Legacy Brownian
 
-Sums four [Legacy Perlin](#legacy-perlin) evaluations at 1×, 2×, 4× and 8× the base scale, weighted by 1, 0.5, 0.25 and 0.125. The result is divided by 1.875. The amplitude applies to the whole result. The octave settings are fixed and the seed has no effect.
+Sums four [Legacy Perlin](#legacy-perlin) evaluations at 1×, 2×, 4× and 8× the base scale, weighted by 1, 0.5, 0.25 and 0.125. The result is divided by 1.875. The amplitude applies to the whole result. A connected seed sets the same permutation for all four octaves.
 
 - **Inputs**  None
 - **Outputs**  `height`

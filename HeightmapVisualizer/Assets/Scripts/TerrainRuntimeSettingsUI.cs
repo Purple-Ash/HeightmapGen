@@ -575,7 +575,7 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
                 int current = Array.IndexOf(files, input.text);
                 input.text = files[current < 0 ? 0 : (current + delta + files.Length) % files.Length];
-                draftSettings[field] = input.text;
+                RebuildFieldControls(field, input.text);
             }
             foreach (int direction in new[] { -1, 1 })
             {
@@ -583,6 +583,7 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
                     () => Cycle(direction));
                 step.gameObject.AddComponent<LayoutElement>().preferredWidth = 28;
             }
+            AddGraphInputs(input.text);
             Text hint = CreateText("Graph help", content, "0.1 world units per graph unit  •  Height updates on exit",
                 11, MutedTextColor, TextAnchor.MiddleRight);
             SetPreferredHeight(hint.rectTransform, 18f);
@@ -627,7 +628,7 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
             commit();
             if (field.Name == "heightUnits")
                 terrain.SetPresetHeightUnits((float)draftSettings[field]);
-            if (field.Name == "bpModelPath" || field.Name == "erosionModelPath")
+            if (field.Name == "presetFile" || field.Name == "bpModelPath" || field.Name == "erosionModelPath")
             {
                 RebuildFieldControls();
             }
@@ -704,9 +705,48 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         pendingInputCommits.Add(commit);
     }
 
-    private RectTransform CreateRow(FieldInfo field)
+    private void AddGraphInputs(string file)
     {
-        RectTransform row = CreateObject(field.Name, content).GetComponent<RectTransform>();
+        List<TerrainPreset.Input> fields;
+        try { fields = TerrainPreset.Inputs(file, Application.streamingAssetsPath); }
+        catch (Exception ex)
+        {
+            Text hint = CreateText("Graph error", content, ex.Message, 11, MutedTextColor, TextAnchor.MiddleLeft);
+            SetPreferredHeight(hint.rectTransform, RowHeight);
+            return;
+        }
+        foreach (var field in fields)
+        {
+            RectTransform row = CreateRow(field.Name + " (" + field.Type + ")");
+            var values = terrain.GraphInputs;
+            var input = CreateInputField(row, values.Get(file, field) ?? field.Default, field.Default);
+            SetFlexibleWidth(input.GetComponent<RectTransform>(), 1f);
+            string displayed = input.text;
+            void Commit()
+            {
+                if (input.text == displayed) return;
+                if (input.text == field.Default || string.IsNullOrWhiteSpace(input.text))
+                    values.Set(file, field, null);
+                else if (field.TryParse(input.text, out _))
+                    values.Set(file, field, input.text);
+                displayed = input.text = values.Get(file, field) ?? field.Default;
+            }
+            input.onEndEdit.AddListener(_ => Commit());
+            pendingInputCommits.Add(Commit);
+            var reset = CreateButton("Reset input", row, "Reset", FieldColor, () =>
+            {
+                values.Set(file, field, null);
+                displayed = input.text = field.Default;
+            });
+            reset.gameObject.AddComponent<LayoutElement>().preferredWidth = 52;
+        }
+    }
+
+    private RectTransform CreateRow(FieldInfo field) => CreateRow(FormatFieldName(field.Name));
+
+    private RectTransform CreateRow(string title)
+    {
+        RectTransform row = CreateObject(title, content).GetComponent<RectTransform>();
         HorizontalLayoutGroup rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
         rowLayout.spacing = 8f;
         rowLayout.childControlWidth = true;
@@ -715,7 +755,7 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         rowLayout.childForceExpandHeight = true;
         SetPreferredHeight(row, RowHeight);
 
-        Text label = CreateText("Label", row, FormatFieldName(field.Name), 13, TextColor, TextAnchor.MiddleLeft);
+        Text label = CreateText("Label", row, title, 13, TextColor, TextAnchor.MiddleLeft);
         LayoutElement labelLayout = label.gameObject.AddComponent<LayoutElement>();
         labelLayout.preferredWidth = 155f;
         labelLayout.minWidth = 120f;

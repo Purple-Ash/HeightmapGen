@@ -15,7 +15,13 @@
         "persistence": 0.5,
         "signed": false
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "detail",
@@ -38,6 +44,12 @@
         "crest_octaves": 4,
         "second_level": true,
         "radial_attenuation": true
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -48,6 +60,40 @@
       "params": {},
       "inputs": {
         "source": "detail"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -590,
+      "y": 60,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -275,
+      "y": 210,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 894
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
       }
     }
   ],

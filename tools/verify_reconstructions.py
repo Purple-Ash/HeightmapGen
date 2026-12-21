@@ -110,7 +110,9 @@ def verify(dll, name, folder, strict):
         assert grid(read(dll, graphs["stack"], 127, POSITIONS), 127) == rebuilt
     # Ensure an intentional edit on just one side produces nonzero errors.
     modified = graphs["comparison"]
-    next(n for n in modified["nodes"] if n["id"] == "original")["params"]["seed"] += 1
+    edited = next(n for n in modified["nodes"] if n["id"] == "original")
+    edited.pop("scalars")
+    edited["params"]["seed"] += 1
     probe = array("f", read(dll, modified, 33, [(0,0)])[0,0])
     assert max(probe[::2]) > 0 and max(probe[1::2]) > 0
     result = dict(original_sha256=checksum, matches_capture=checksum == BASELINE[name],

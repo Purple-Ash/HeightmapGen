@@ -5,6 +5,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainGen.cs" />
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainGenerationSession.cs" />
     <Compile Include="../../HeightmapVisualizer/Assets/Scripts/TerrainPreset.cs" />

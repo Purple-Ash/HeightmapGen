@@ -69,7 +69,7 @@ block(29, "normalize", "Normalize vector", "Math", "x y", "x y length")
 
 OPTIONAL = {"displace": {"dx", "dy", "dz"}, "ridge_octave": {"total", "weight"},
             "detail": {"crest", "second"}, "compose": {"base", "delta", "ridge"}}
-ORIGINAL_OUTPUTS = {"musgrave": ["height", "ridge"],
+ORIGINAL_OUTPUTS = {"input": [], "scalar_math": [], "musgrave": ["height", "ridge"],
                     "grenier": ["height", "ridge", "delta", "phase"],
                     "erosion_filter": ["height", "ridge", "delta"], "output": []}
 
@@ -81,6 +81,8 @@ def sockets(kind):
 
 
 def group(kind):
+    if kind in ("input", "scalar_math"):
+        return "Scalars"
     if kind in ("hydraulic_erosion", "model_erosion", "bp", "blender"):
         return "Chunk processing"
     if kind in COMPONENTS:

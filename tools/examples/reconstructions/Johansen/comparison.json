@@ -15,7 +15,13 @@
         "persistence": 0.5,
         "signed": false
       },
-      "inputs": {}
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
     },
     {
       "id": "original",
@@ -32,6 +38,12 @@
         "erosion_scale": 0.15,
         "strength": 0.22,
         "octaves": 5
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -121,6 +133,12 @@
         "slope_x": "slope_x",
         "slope_y": "slope_y",
         "frequency": "frequency"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -197,6 +215,12 @@
         "slope_x": "slope_x",
         "slope_y": "slope_y",
         "frequency": "frequency"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -273,6 +297,12 @@
         "slope_x": "slope_x",
         "slope_y": "slope_y",
         "frequency": "frequency"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -349,6 +379,12 @@
         "slope_x": "slope_x",
         "slope_y": "slope_y",
         "frequency": "frequency"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -425,6 +461,12 @@
         "slope_x": "slope_x",
         "slope_y": "slope_y",
         "frequency": "frequency"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
       }
     },
     {
@@ -578,6 +620,40 @@
         "ridge": "ridge_error"
       },
       "params": {}
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -580,
+      "y": 50,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -265,
+      "y": 200,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 1080
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
     }
   ],
   "output": "output",

@@ -25,6 +25,7 @@ public sealed class ResearchCaptureProfile : ScriptableObject
 
     // Keep overrides independent of selection and order, including when previewing just one source.
     [SerializeField] private List<GeneratorHeight> generatorHeights = new List<GeneratorHeight>();
+    [SerializeField] internal TerrainPreset.Overrides inputs = new TerrainPreset.Overrides();
     public bool useRidges = true;
     public enum CameraMode { Classic = 0, RightAngles = 1 }
     public CameraMode cameraMode = CameraMode.Classic;
@@ -57,7 +58,7 @@ public sealed class ResearchCaptureProfile : ScriptableObject
 
     internal Vector2 Footprint()
     {
-        var grid = new TerrainPreset(referenceGraph, Application.streamingAssetsPath).Window;
+        var grid = new TerrainPreset(referenceGraph, Application.streamingAssetsPath, inputs).Window;
         return new Vector2(grid.Width, grid.Height) * (grid.Resolution - 1) * (sampleSpacing * WorldScale);
     }
 

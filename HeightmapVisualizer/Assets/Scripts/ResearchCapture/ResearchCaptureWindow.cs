@@ -12,6 +12,8 @@ public sealed class ResearchCaptureWindow : EditorWindow
     [SerializeField] private ResearchCaptureProfile saved;
     private Vector2 scroll;
     private string[] files;
+    private readonly Dictionary<string, List<TerrainPreset.Input>> graphInputs = new();
+    private readonly Dictionary<string, string> inputErrors = new();
     private TerrainVisualization[] styles;
     private int previewSource, previewStyle;
     private bool showLighting, showSources = true, showStyles = true;
@@ -59,6 +61,13 @@ public sealed class ResearchCaptureWindow : EditorWindow
         string path = Path.Combine(Application.streamingAssetsPath, "Presets");
         files = Directory.Exists(path) ? Directory.GetFiles(path, "*.json").Select(Path.GetFileName)
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>();
+        graphInputs.Clear();
+        inputErrors.Clear();
+        foreach (string file in files)
+        {
+            try { graphInputs[file] = TerrainPreset.Inputs(file, Application.streamingAssetsPath); }
+            catch (Exception ex) { inputErrors[file] = ex.Message; }
+        }
         styles = ResearchCaptureProfile.AvailableStyles();
         Repaint();
     }
@@ -151,7 +160,7 @@ public sealed class ResearchCaptureWindow : EditorWindow
     {
         var p = settings;
         if (!ChoiceHeader("Generators", ref showSources, p.generators, files)) return;
-        const int fieldWidth = 72, resetWidth = 48;
+        const int fieldWidth = 145, resetWidth = 48;
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUILayout.LabelField(new GUIContent("Default height units",
@@ -161,8 +170,25 @@ public sealed class ResearchCaptureWindow : EditorWindow
         }
         foreach (var file in files.Union(p.generators).ToArray())
         {
-            using var row = new EditorGUILayout.HorizontalScope();
             Toggle(file, file, p.generators, files);
+            if (!p.generators.Contains(file)) continue;
+            DrawScale(file, fieldWidth, resetWidth);
+            if (inputErrors.TryGetValue(file, out string error))
+                EditorGUILayout.HelpBox(error, MessageType.Warning);
+            if (graphInputs.TryGetValue(file, out var fields))
+                GraphInputInspector.DrawInputs(file, fields, p.inputs);
+            GUILayout.Space(4);
+        }
+    }
+
+    private void DrawScale(string file, int fieldWidth, int resetWidth)
+    {
+        var p = settings;
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            GUILayout.Space(16);
+            EditorGUILayout.LabelField(new GUIContent("Scale (height units)",
+                "Vertical scale for this generator. Reset to follow the default height units."), GUILayout.MinWidth(45));
             EditorGUI.BeginChangeCheck();
             float units = EditorGUILayout.FloatField(p.HeightUnitsFor(file), GUILayout.Width(fieldWidth));
             if (EditorGUI.EndChangeCheck()) p.SetHeightUnits(file, units);
@@ -197,7 +223,7 @@ public sealed class ResearchCaptureWindow : EditorWindow
             var size = settings.Footprint();
             var lines = settings.generators.Select(file =>
             {
-                var d = new ResearchTerrain(file, size, settings.HeightUnitsFor(file)).Data;
+                var d = new ResearchTerrain(file, size, settings.HeightUnitsFor(file), settings.inputs).Data;
                 return $"{file}    {d.chunksX}×{d.chunksZ} tiles · {d.width}×{d.depth} samples · {d.spacingX:G6} / {d.spacingZ:G6} · height ×{d.heightScale:G6}";
             });
             dimensions = $"All terrains · {size.x:G6} × {size.y:G6} world units\n" + string.Join("\n", lines);

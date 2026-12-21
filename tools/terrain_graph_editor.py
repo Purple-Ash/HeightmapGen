@@ -19,6 +19,7 @@ from terrain_block_help import BLOCK_HELP
 from terrain_graph import (SPECS, CHUNK_TYPES, MODEL_DIR, example_graph, export_png, render_node_preview,
                            sample_height_grid, validate_graph, chunk_nodes, render_chunk_thumbnail)
 from terrain_mesh_preview import TerrainMesh
+from terrain_scalars import KINDS, OPS, FLOAT_OPS, outputs, resolve_scalars, scalar_params
 from terrain_components import group, sockets
 if os.name == "nt":
     from terrain_gl_preview import TerrainGLView
@@ -71,6 +72,7 @@ class Editor(tk.Tk):
         self.panning = False
         self.space_down = False
         self._context_world = (0, 0)
+        self.show_numbers = tk.BooleanVar(value=False)
         self.param_vars: dict[str, tk.Variable] = {}
         self.export_vars: dict[str, tk.Variable] = {}
         self.terrain_mesh: TerrainMesh | None = None
@@ -104,7 +106,7 @@ class Editor(tk.Tk):
         self.redraw()
         self.select(self.graph["output"])
         self.schedule_previews()
-        self.after_idle(self._center_origin)
+        self.after(80, self.fit_graph)
         self.after_idle(self._init_gl_preview)
         self.after(60, self._animate_terrain)
 
@@ -123,7 +125,9 @@ class Editor(tk.Tk):
         ttk.Button(toolbar, text="Fit graph", command=self.fit_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Save", command=self.save_graph).pack(side=tk.LEFT, padx=3)
         ttk.Button(toolbar, text="Save as", command=lambda: self.save_graph(as_new=True)).pack(side=tk.LEFT, padx=3)
-        ttk.Label(toolbar, text="Wheel: zoom · Left-drag empty space: pan · Right-click empty space: add",
+        ttk.Checkbutton(toolbar, text="All numeric sockets", variable=self.show_numbers,
+                        command=self.redraw).pack(side=tk.LEFT, padx=6)
+        ttk.Label(toolbar, text="Wheel: zoom · Drag: pan · Right-click: add",
                   foreground="#555555").pack(side=tk.RIGHT, padx=8)
 
         panes = ttk.Panedwindow(self, orient=tk.HORIZONTAL)
@@ -171,7 +175,7 @@ class Editor(tk.Tk):
         self.help_equation.pack(fill=tk.X, pady=(7, 0))
         self.add_menu = tk.Menu(self.canvas, tearoff=False)
         categories = {}
-        for title in ("Noise", "Terrain", "Coordinates", "Math", "Terrain components", "Chunk processing", "Output"):
+        for title in ("Scalars", "Noise", "Terrain", "Coordinates", "Math", "Terrain components", "Chunk processing", "Output"):
             categories[title] = tk.Menu(self.add_menu, tearoff=False)
             self.add_menu.add_cascade(label=title, menu=categories[title])
         for kind, spec in SPECS.items():
@@ -447,13 +451,28 @@ class Editor(tk.Tk):
         }
 
     def _height(self, node: dict) -> int:
+        if node["type"] in KINDS:
+            return self._preview_top(node) + 10
         return self._preview_top(node) + PREVIEW_SIZE + 12
 
+    def _number_ports(self, node):
+        return [key for key in scalar_params(node, SPECS)
+                if self.show_numbers.get() or key == "seed" or node["type"] == "scalar_math"
+                or key in node.get("scalars", {})]
+
+    def _number_pos(self, node, key):
+        index = len(SPECS[node["type"]]["inputs"]) + self._number_ports(node).index(key)
+        return node["x"], node["y"] + 61 + index * PORT_GAP
+
     def _preview_top(self, node: dict) -> int:
-        rows = max(len(SPECS[node["type"]]["inputs"]), len(sockets(node["type"])))
+        rows = max(len(SPECS[node["type"]]["inputs"]) + len(self._number_ports(node)),
+                   len(sockets(node["type"])), len(outputs(node)))
         return max(60, 53 + rows * PORT_GAP)
 
     def _output_pos(self, node: dict, pin: str | None = None) -> tuple[float, float]:
+        if node["type"] in KINDS:
+            index = list(outputs(node)).index(pin)
+            return node["x"] + NODE_WIDTH, node["y"] + 61 + index * PORT_GAP
         index = sockets(node["type"]).index(pin) if pin else 0
         return float(node["x"] + NODE_WIDTH), float(node["y"] + 58 + index * PORT_GAP)
 
@@ -483,7 +502,10 @@ class Editor(tk.Tk):
                 end = c.index(item, f"@{limit},{round(y + offset)}")
                 c.itemconfigure(item, text=text[:end] + "…")
 
-        label(SPECS[node["type"]]["title"], 23 if compact else 13, "#182338", 10, "bold")
+        title = SPECS[node["type"]]["title"]
+        if node["type"] == "scalar_math":
+            title = "Scalar · " + node.get("params", {}).get("operation", "add").replace("_", " ").title()
+        label(title, 23 if compact else 13, "#182338", 10, "bold")
         if not compact:
             label(nid, 34, "#626b78", 9, "normal")
         tags = (f"help:{nid}", tag)
@@ -539,7 +561,19 @@ class Editor(tk.Tk):
         for y in range(grid_top, grid_bottom + 1, pitch):
             c.create_line(grid_left, y, grid_right, y, fill="#e6e9ee")
         by_id = {n["id"]: n for n in self.graph["nodes"]}
+        try:
+            values, bound = resolve_scalars(by_id, SPECS)
+        except ValueError as error:
+            values, bound = {}, {}
+            self.status.set(str(error))
         for node in self.graph["nodes"]:
+            for key, (source_id, pin) in node.get("scalars", {}).items():
+                x1, y1 = self._output_pos(by_id[source_id], pin)
+                x2, y2 = self._number_pos(node, key)
+                bend = max(50, abs(x2 - x1) / 2)
+                color = self._number_color(outputs(by_id[source_id])[pin])
+                c.create_line(x1, y1, x1+bend, y1, x2-bend, y2, x2, y2, smooth=True,
+                              width=max(1, round(2*self.zoom)), fill=color, tags=("connection",))
             for port, source_id in node.get("inputs", {}).items():
                 if source_id not in by_id or port not in SPECS[node["type"]]["inputs"]:
                     continue
@@ -583,6 +617,10 @@ class Editor(tk.Tk):
                 label = "height" if node["type"] == "output" and port == "source" else port
                 c.create_text(ix + 11, iy, text=label.replace("_", " "), anchor="w",
                               fill="#303642", font=("Segoe UI", max(4, round(9 * self.zoom))), tags=(f"node:{nid}",))
+            self._draw_numbers(node, values, bound.get(nid, {}))
+            if node["type"] in KINDS:
+                self._draw_header(node)
+                continue
             top = y + self._preview_top(node)
             left = x + (NODE_WIDTH - PREVIEW_SIZE) // 2
             c.create_rectangle(left - 1, top - 1, left + PREVIEW_SIZE + 1,
@@ -599,6 +637,35 @@ class Editor(tk.Tk):
                               tags=(f"node:{nid}",))
             self._draw_header(node)
         c.scale("all", 0, 0, self.zoom, self.zoom)
+
+    @staticmethod
+    def _number_color(kind):
+        return "#6552b3" if kind == "int" else "#007d82"
+
+    def _draw_numbers(self, node, values, bound):
+        c, nid = self.canvas, node["id"]
+        font = ("Segoe UI", max(4, round(9*self.zoom)))
+        def socket(x, y, kind, tag, label, side):
+            color = self._number_color(kind)
+            c.create_rectangle(x-7, y-7, x+7, y+7, fill=color, outline="white", tags=(tag,))
+            if self.zoom >= 0.42:
+                c.create_text(x + (12 if side == "w" else -12), y, text=label, anchor=side,
+                              fill=color, font=font, tags=(f"node:{nid}",))
+
+        def display(value):
+            return f"{value:.6g}" if isinstance(value, float) else str(value)
+
+        params = {**SPECS[node["type"]]["params"], **node.get("params", {})}
+        types = scalar_params(node, SPECS)
+        for key in self._number_ports(node):
+            label = key.replace("_", " ")
+            if key == "seed" or node["type"] == "scalar_math":
+                label += "  " + display(bound.get(key, params[key]))
+            socket(*self._number_pos(node, key), types[key], f"num:{nid}:{key}", label, "w")
+        for pin, kind in outputs(node).items():
+            value = display(values.get((nid, pin), "?"))
+            label = f"{pin}  ·  {kind}  {value}" if node["type"] == "input" else f"= {value}"
+            socket(*self._output_pos(node, pin), kind, f"out:{nid}:{pin}", label, "e")
 
     @staticmethod
     def _wire_color(pin):
@@ -711,7 +778,7 @@ class Editor(tk.Tk):
             for node in snapshot["nodes"]:
                 if generation != self._preview_generation:
                     break
-                if only and node["id"] != only:
+                if node["type"] in KINDS or (only and node["id"] != only):
                     continue
                 images.pop(node["id"], None)
                 errors.pop(node["id"], None)
@@ -767,7 +834,12 @@ class Editor(tk.Tk):
         x, y = self._canvas_xy(event)
         out = self._tag_at(x, y, "out:")
         if out:
-            self.connecting, self.connecting_port = out.rsplit(":", 1)
+            source_id, pin = out.rsplit(":", 1)
+            if self.selected == source_id and self._node(source_id)["type"] in KINDS and not self.apply_params():
+                return
+            if pin not in outputs(self._node(source_id)) and self._node(source_id)["type"] in KINDS:
+                return
+            self.connecting, self.connecting_port = source_id, pin
             self.pointer = (x / self.zoom, y / self.zoom)
             self.select(self.connecting)
             self.redraw()
@@ -803,7 +875,14 @@ class Editor(tk.Tk):
         x, y = self._canvas_xy(event)
         if self.connecting:
             target = self._tag_at(x, y, "in:")
-            if target:
+            number = self._tag_at(x, y, "num:")
+            scalar = self._node(self.connecting)["type"] in KINDS
+            if scalar and number:
+                node_id, key = number.rsplit(":", 1)
+                self._set_scalar(node_id, key, [self.connecting, self.connecting_port])
+            elif number or (scalar and target):
+                self.status.set("Use square sockets for numbers and round sockets for terrain fields.")
+            elif target:
                 node_id, port = target.split(":", 1)
                 if node_id != self.connecting and not self._depends_on(self.connecting, node_id):
                     node = self._node(node_id)
@@ -826,6 +905,27 @@ class Editor(tk.Tk):
             self.redraw()
         self.dragging = None
 
+    def _set_scalar(self, node_id, key, wire):
+        node = self._node(node_id)
+        links = node.get("scalars", {}).copy()
+        if wire is None:
+            links.pop(key, None)
+        else:
+            links[key] = wire
+        try:
+            self._check_scalars(node, scalars=links)
+        except ValueError as error:
+            self.status.set(str(error))
+            return
+        node["scalars"] = links
+        if self.selected == node_id:
+            self.select(node_id)
+        self.schedule_previews()
+
+    def _check_scalars(self, node, **changes):
+        return resolve_scalars({n["id"]: {**n, **changes} if n is node else n
+                                for n in self.graph["nodes"]}, SPECS)
+
     def _depends_on(self, source_id: str, target_id: str) -> bool:
         """Whether source already depends on target; a new edge would cycle."""
         seen = set()
@@ -841,7 +941,10 @@ class Editor(tk.Tk):
     def on_right_click(self, event: tk.Event) -> None:
         x, y = self._canvas_xy(event)
         target = self._tag_at(x, y, "in:")
-        if target:
+        number = self._tag_at(x, y, "num:")
+        if number:
+            self._set_scalar(*number.rsplit(":", 1), None)
+        elif target:
             node_id, port = target.split(":", 1)
             self._node(node_id).get("inputs", {}).pop(port, None)
             self._node(node_id).get("ports", {}).pop(port, None)
@@ -880,6 +983,11 @@ class Editor(tk.Tk):
         node = self._node(node_id)
         ttk.Label(self.inspector_body, text=f"{SPECS[node['type']]['title']} ({node_id})",
                   font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
+        if node["type"] in KINDS:
+            self._scalar_settings(node)
+            self.settings_canvas.yview_moveto(0)
+            self.redraw()
+            return
         if node["type"] == "output":
             self._build_output_settings()
             self.after_idle(lambda: self.settings_canvas.yview_moveto(0))
@@ -911,7 +1019,12 @@ class Editor(tk.Tk):
             row = ttk.Frame(self.inspector_body)
             row.pack(fill=tk.X, pady=2)
             ttk.Label(row, text=key.replace("_", " "), width=22).pack(side=tk.LEFT)
-            if isinstance(value, bool):
+            if key in node.get("scalars", {}):
+                src, pin = node["scalars"][key]
+                var = tk.StringVar(value=str(value))
+                ttk.Button(row, text=f"{src}.{pin} ×",
+                           command=lambda k=key: self._set_scalar(node_id, k, None)).pack(side=tk.LEFT)
+            elif isinstance(value, bool):
                 var = tk.BooleanVar(value=value)
                 ttk.Checkbutton(row, variable=var).pack(side=tk.LEFT)
             elif key == "model":
@@ -934,6 +1047,111 @@ class Editor(tk.Tk):
                        command=self.apply_params).pack(fill=tk.X, pady=(8, 0))
         self.after_idle(lambda: self.settings_canvas.yview_moveto(0))
         self.redraw()
+
+    def _scalar_settings(self, node):
+        panel = self.inspector_body
+        if node["type"] == "input":
+            ttk.Label(panel, text="Drag a square to a matching socket. Leave Value blank to use Default. "
+                      "Enable All numeric sockets to wire other parameters.", wraplength=320).pack(anchor="w")
+            table = ttk.Frame(panel)
+            table.pack(fill=tk.X, pady=5)
+            self.field_rows = []
+            for col, label in enumerate(("Name", "Type", "Default", "Value")):
+                ttk.Label(table, text=label).grid(row=0, column=col, sticky="w")
+                table.columnconfigure(col, weight=1)
+
+            def add(field=None):
+                f = field or dict(name="", type="int", default=0)
+                row = table.grid_size()[1]
+                variables = [tk.StringVar(value=str(f.get(key, ""))) for key in ("name", "type", "default", "value")]
+                item = (f.get("name"), variables)
+                self.field_rows.append(item)
+                for col, var in enumerate(variables):
+                    widget = (ttk.Combobox(table, textvariable=var, values=("int", "float"),
+                                           width=5, state="readonly") if col == 1 else
+                              ttk.Entry(table, width=9, textvariable=var))
+                    widget.grid(row=row, column=col, sticky="ew", padx=1, pady=2)
+
+                def remove():
+                    self.field_rows.remove(item)
+                    for w in table.grid_slaves(row=row):
+                        w.destroy()
+                ttk.Button(table, text="×", width=3, command=remove).grid(row=row, column=4)
+
+            for field in node["fields"]:
+                add(field)
+            ttk.Button(panel, text="+ Add input", command=add).pack(fill=tk.X)
+        else:
+            ttk.Label(panel, text="Connect a and b or enter literal values. Integer division truncates toward zero.",
+                      wraplength=305).pack(anchor="w")
+            self.math_type = tk.StringVar(value=node.get("dtype", "int"))
+            params = {**SPECS["scalar_math"]["params"], **node.get("params", {})}
+            controls = ttk.Frame(panel)
+            controls.pack(fill=tk.X, pady=6)
+            dtype = ttk.Combobox(controls, textvariable=self.math_type, values=("int", "float"),
+                                 state="readonly", width=7)
+            dtype.pack(side=tk.LEFT)
+            op = self.param_vars["operation"] = tk.StringVar(value=params["operation"])
+            picker = ttk.Combobox(controls, textvariable=op, state="readonly")
+            picker.pack(side=tk.LEFT, padx=5)
+
+            def choices(*_):
+                options = FLOAT_OPS if self.math_type.get() == "float" else tuple(OPS)
+                picker.configure(values=options)
+                if op.get() not in options:
+                    op.set("add")
+            choices()
+            dtype.bind("<<ComboboxSelected>>", choices)
+            for key in ("a", "b"):
+                row = ttk.Frame(panel)
+                row.pack(fill=tk.X, pady=2)
+                ttk.Label(row, text=key, width=5).pack(side=tk.LEFT)
+                var = self.param_vars[key] = tk.StringVar(value=str(params[key]))
+                if key in node.get("scalars", {}):
+                    source, pin = node["scalars"][key]
+                    ttk.Button(row, text=f"{source}.{pin} ×",
+                               command=lambda k=key: self._set_scalar(node["id"], k, None)).pack(side=tk.LEFT)
+                else:
+                    ttk.Entry(row, textvariable=var).pack(side=tk.LEFT, expand=True, fill=tk.X)
+        ttk.Button(panel, text="Apply", command=self.apply_params).pack(fill=tk.X, pady=6)
+
+    def _apply_scalar(self, node):
+        # Validate a complete draft so a failed rename or type change cannot break a wire.
+        nodes = copy.deepcopy({n["id"]: n for n in self.graph["nodes"]})
+        draft = nodes[node["id"]]
+        try:
+            if node["type"] == "input":
+                fields, renamed = [], {}
+                for old, variables in self.field_rows:
+                    name, kind, default, value = (var.get().strip() for var in variables)
+                    parse = int if kind == "int" else float
+                    field = dict(name=name, type=kind, default=parse(default))
+                    if value:
+                        field["value"] = parse(value)
+                    fields.append(field)
+                    if old:
+                        renamed[old] = name
+                draft["fields"] = fields
+                for other in nodes.values():
+                    for wire in other.get("scalars", {}).values():
+                        if wire[0] == node["id"]:
+                            if wire[1] not in renamed:
+                                raise ValueError(f"Disconnect {wire[1]} before removing it")
+                            wire[1] = renamed[wire[1]]
+            else:
+                draft["dtype"] = self.math_type.get()
+                parse = int if draft["dtype"] == "int" else float
+                draft["params"] = {k: v.get() if k == "operation" else parse(v.get())
+                                   for k, v in self.param_vars.items()}
+            resolve_scalars(nodes, SPECS)
+        except ValueError as error:
+            messagebox.showerror("Invalid scalar", str(error))
+            return False
+        if list(nodes.values()) != self.graph["nodes"]:
+            self.graph["nodes"] = list(nodes.values())
+            self.select(node["id"])
+            self.schedule_previews()
+        return True
 
     def _build_output_settings(self) -> None:
         export = ttk.LabelFrame(self.inspector_body, text="Export stitched heightmap", padding=10)
@@ -966,6 +1184,8 @@ class Editor(tk.Tk):
         if not self.selected:
             return True
         node = self._node(self.selected)
+        if node["type"] in KINDS:
+            return self._apply_scalar(node)
         defaults = SPECS[node["type"]]["params"]
         try:
             values = {}
@@ -987,6 +1207,12 @@ class Editor(tk.Tk):
                  position: tuple[int, int] | None = None) -> None:
         if kind not in SPECS or kind == "output":
             return
+        if kind == "input":
+            existing = next((n for n in self.graph["nodes"] if n["type"] == kind), None)
+            if existing:
+                self.select(existing["id"])
+                self.status.set("Add more values in the existing Input block.")
+                return
         used = {n["id"] for n in self.graph["nodes"]}
         index = 1
         while f"{kind}_{index}" in used:
@@ -999,6 +1225,8 @@ class Editor(tk.Tk):
             self.graph["version"] = 2
         self.graph["nodes"].append({"id": node_id, "type": kind, "x": x, "y": y,
                                      "params": copy.deepcopy(SPECS[kind]["params"]), "inputs": {}})
+        if kind == "input":
+            self._node(node_id)["fields"] = [dict(name="Seed", type="int", default=42)]
         self.select(node_id)
         self.schedule_previews()
 
@@ -1006,11 +1234,13 @@ class Editor(tk.Tk):
         if not self.selected:
             return
         node_id = self.selected
-        if self._node(node_id)["type"] == "output":
-            self.status.set("The Output block is permanent")
+        if self._node(node_id)["type"] in ("output", "input"):
+            self.status.set("Input and Output blocks are permanent")
             return
         self.graph["nodes"] = [n for n in self.graph["nodes"] if n["id"] != node_id]
         for node in self.graph["nodes"]:
+            if "scalars" in node:
+                node["scalars"] = {k: v for k, v in node["scalars"].items() if v[0] != node_id}
             node["inputs"] = {p: s for p, s in node.get("inputs", {}).items() if s != node_id}
             node["ports"] = {p: s for p, s in node.get("ports", {}).items() if p in node["inputs"]}
         self.select(self.graph["output"])
