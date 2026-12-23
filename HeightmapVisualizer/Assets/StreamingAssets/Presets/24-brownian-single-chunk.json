@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": -221,
+      "y": 84,
+      "params": {
+        "seed": 42,
+        "scale": 0.003,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      },
+      "ports": {}
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 132,
+      "y": 88,
+      "params": {},
+      "inputs": {
+        "source": "base"
+      },
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -570,
+      "y": 90,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ],
+      "ports": {}
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 512,
+    "chunks_x": 1,
+    "chunks_y": 1,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

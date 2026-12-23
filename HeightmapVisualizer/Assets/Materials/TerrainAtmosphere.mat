@@ -40,8 +40,8 @@ Material:
     - _GroundFogOpacity: 0.574
     - _Saturation: 1.4
     m_Colors:
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
-    - _DistanceFogColor: {r: 0.40650585, g: 0.60056835, b: 0.8207547, a: 1}
-    - _GroundFogColor: {r: 1, g: 1, b: 1, a: 1}
+    - _Color: {r: 0.07509613, g: 0, b: 1, a: 1}
+    - _DistanceFogColor: {r: 0.9150943, g: 0, b: 0.039028976, a: 1}
+    - _GroundFogColor: {r: 0.018638372, g: 1, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

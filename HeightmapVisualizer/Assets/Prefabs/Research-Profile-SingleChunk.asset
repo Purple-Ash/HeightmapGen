@@ -19,6 +19,7 @@ MonoBehaviour:
   - 19-Grenier-original-single-chunk.json
   - 21-Model-Erosion-single-chunk.json
   - 15-erosion-single-chunk.json
+  - 24-brownian-single-chunk.json
   visualizations:
   - {fileID: -2916507379434435922, guid: a5874bdaef5a3ec4488a4de48e41cf2b, type: 3}
   - {fileID: -2916507379434435922, guid: d16733aa4a2f21042ad7b8ea37f8e401, type: 3}
@@ -59,6 +60,10 @@ MonoBehaviour:
     units: 250
   - file: 21-Model-Erosion-single-chunk.json
     units: 250
+  - file: 24-brownian-single-chunk.json
+    units: 250
+  inputs:
+    entries: []
   useRidges: 1
   cameraMode: 1
   positions: 4

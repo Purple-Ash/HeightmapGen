@@ -20,6 +20,7 @@ MonoBehaviour:
   - 07-BPGenerator.json
   - 08-Model-Erosion.json
   - 02-erosion_smooth.json
+  - 23-brownian-standard.json
   visualizations:
   - {fileID: -2916507379434435922, guid: a5874bdaef5a3ec4488a4de48e41cf2b, type: 3}
   - {fileID: -2916507379434435922, guid: d16733aa4a2f21042ad7b8ea37f8e401, type: 3}
@@ -46,7 +47,12 @@ MonoBehaviour:
     units: 250
   - file: 07-BPGenerator.json
     units: 250
+  - file: 23-brownian-standard.json
+    units: 250
+  inputs:
+    entries: []
   useRidges: 1
+  cameraMode: 0
   positions: 4
   cameraSeed: 42
   elevation: {x: 15, y: 30}
