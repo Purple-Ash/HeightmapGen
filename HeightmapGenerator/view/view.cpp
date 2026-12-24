@@ -165,7 +165,12 @@ int main(int argc, char *argv[]) {
 
 	void* pixels = malloc(3 * w * h);
 
-	winxOpen(w, h, "Noise Viewer");
+	winxHint(WINX_HINT_OPENGL_MAJOR, 4);
+	winxHint(WINX_HINT_OPENGL_MINOR, 5);
+	if (!winxOpen(w, h, "Noise Viewer")) {
+		printf("Failed to open window: %s\n", winxGetError());
+		return 1;
+	}
 	winxSetCloseEventHandler(window_close_handler);
 	winxSetKeyboardEventHandler(window_keyboard_handler);
 
