@@ -40,8 +40,8 @@ TEST(ErosionFilter, DeterministicAcrossRequestOrdersAndNegativeChunkBorders) {
 	filter.baseGeneratorImpl = base;
 	Generator generator = createErosionFilterGenerator(ctx, outputSettings, filter);
 	ASSERT_NE(generator, nullptr);
-    EXPECT_EQ(getOutputStride(generator), 1);
-    EXPECT_EQ(getOutputLayerMask(generator), 0u);
+	EXPECT_EQ(getOutputStride(generator), 1);
+	EXPECT_EQ(getOutputLayerMask(generator), 0u);
 
 	// Deliberately request the right and positive chunks before their neighbors.
 	requestChunk(generator, 1, 0);
@@ -151,69 +151,69 @@ TEST(ErosionFilter, RejectsInvalidParameters) {
 }
 
 TEST(ErosionFilter, InterleavedRidgeLayerAndBlenderPreserveBothChannels) {
-    Context ctx = createContext(2);
-    ASSERT_NE(ctx, nullptr);
-    CommonSettings settings{37, 0.02f, 1.0f, resolution, true};
-    Generator base = createBrownianPerlinGenerator(ctx, settings);
-    ASSERT_NE(base, nullptr);
-    ErosionFilterSettings filter{};
-    filter.baseGeneratorImpl = base;
-    settings.requestedLayers = HG_LAYER_RIDGE_MAP;
-    Generator terrain = createErosionFilterGenerator(ctx, settings, filter);
-    ASSERT_NE(terrain, nullptr);
-    EXPECT_EQ(getOutputStride(terrain), 2);
-    EXPECT_EQ(getOutputLayerMask(terrain), HG_LAYER_RIDGE_MAP);
-    EXPECT_EQ(getOutputStride(base), 1);
-    EXPECT_EQ(getOutputLayerMask(base), 0u);
+	Context ctx = createContext(2);
+	ASSERT_NE(ctx, nullptr);
+	CommonSettings settings{37, 0.02f, 1.0f, resolution, true};
+	Generator base = createBrownianPerlinGenerator(ctx, settings);
+	ASSERT_NE(base, nullptr);
+	ErosionFilterSettings filter{};
+	filter.baseGeneratorImpl = base;
+	settings.requestedLayers = HG_LAYER_RIDGE_MAP;
+	Generator terrain = createErosionFilterGenerator(ctx, settings, filter);
+	ASSERT_NE(terrain, nullptr);
+	EXPECT_EQ(getOutputStride(terrain), 2);
+	EXPECT_EQ(getOutputLayerMask(terrain), HG_LAYER_RIDGE_MAP);
+	EXPECT_EQ(getOutputStride(base), 1);
+	EXPECT_EQ(getOutputLayerMask(base), 0u);
 
-    BlenderSettings blend{};
-    blend.blendingRadius = 2;
-    blend.edgeSamplingRadius = 2;
-    blend.baseGeneratorImpl = terrain;
-    Generator blender = createBlenderGenerator(ctx, settings, blend);
-    ASSERT_NE(blender, nullptr);
-    EXPECT_EQ(getOutputStride(blender), 2);
-    EXPECT_EQ(getOutputLayerMask(blender), HG_LAYER_RIDGE_MAP);
+	BlenderSettings blend{};
+	blend.blendingRadius = 2;
+	blend.edgeSamplingRadius = 2;
+	blend.baseGeneratorImpl = terrain;
+	Generator blender = createBlenderGenerator(ctx, settings, blend);
+	ASSERT_NE(blender, nullptr);
+	EXPECT_EQ(getOutputStride(blender), 2);
+	EXPECT_EQ(getOutputLayerMask(blender), HG_LAYER_RIDGE_MAP);
 
-    const size_t count = size_t(resolution) * resolution * 2;
-    std::vector<float> left(count), right(count), direct(count);
-    requestChunk(blender, 1, 0);
-    requestChunk(blender, 0, 0);
-    getChunk(blender, 1, 0, right.data());
-    getChunk(blender, 0, 0, left.data());
-    getChunk(terrain, 0, 0, direct.data());
-    bool ridgeVaries = false;
-    for (int x = 0; x < resolution; ++x) {
-        for (int y = 0; y < resolution; ++y) {
-            const size_t index = (size_t(x) * resolution + y) * 2;
-            EXPECT_TRUE(std::isfinite(left[index]));
-            EXPECT_TRUE(std::isfinite(left[index + 1]));
-            ridgeVaries |= std::abs(left[index + 1]) > 0.001f;
-        }
-    }
-    EXPECT_TRUE(ridgeVaries);
-    for (int y = 0; y < resolution; ++y) {
-        for (int channel = 0; channel < 2; ++channel) {
-            EXPECT_FLOAT_EQ(left[(size_t(resolution - 1) * resolution + y) * 2 + channel],
-                right[size_t(y) * 2 + channel]);
-        }
-    }
-    clearAllCache(blender);
-    std::vector<float> reorderedLeft(count), reorderedRight(count);
-    requestChunk(blender, 0, 0);
-    requestChunk(blender, 1, 0);
-    getChunk(blender, 0, 0, reorderedLeft.data());
-    getChunk(blender, 1, 0, reorderedRight.data());
-    EXPECT_EQ(left, reorderedLeft);
-    EXPECT_EQ(right, reorderedRight);
-    float point[2]{};
-    getPointData(terrain, 3, 5, point);
-    EXPECT_FLOAT_EQ(point[0], direct[(3 * resolution + 5) * 2]);
-    EXPECT_FLOAT_EQ(point[1], direct[(3 * resolution + 5) * 2 + 1]);
-    EXPECT_FLOAT_EQ(point[0], getPoint(terrain, 3, 5));
+	const size_t count = size_t(resolution) * resolution * 2;
+	std::vector<float> left(count), right(count), direct(count);
+	requestChunk(blender, 1, 0);
+	requestChunk(blender, 0, 0);
+	getChunk(blender, 1, 0, right.data());
+	getChunk(blender, 0, 0, left.data());
+	getChunk(terrain, 0, 0, direct.data());
+	bool ridgeVaries = false;
+	for (int x = 0; x < resolution; ++x) {
+		for (int y = 0; y < resolution; ++y) {
+			const size_t index = (size_t(x) * resolution + y) * 2;
+			EXPECT_TRUE(std::isfinite(left[index]));
+			EXPECT_TRUE(std::isfinite(left[index + 1]));
+			ridgeVaries |= std::abs(left[index + 1]) > 0.001f;
+		}
+	}
+	EXPECT_TRUE(ridgeVaries);
+	for (int y = 0; y < resolution; ++y) {
+		for (int channel = 0; channel < 2; ++channel) {
+			EXPECT_FLOAT_EQ(left[(size_t(resolution - 1) * resolution + y) * 2 + channel],
+				right[size_t(y) * 2 + channel]);
+		}
+	}
+	clearAllCache(blender);
+	std::vector<float> reorderedLeft(count), reorderedRight(count);
+	requestChunk(blender, 0, 0);
+	requestChunk(blender, 1, 0);
+	getChunk(blender, 0, 0, reorderedLeft.data());
+	getChunk(blender, 1, 0, reorderedRight.data());
+	EXPECT_EQ(left, reorderedLeft);
+	EXPECT_EQ(right, reorderedRight);
+	float point[2]{};
+	getPointData(terrain, 3, 5, point);
+	EXPECT_FLOAT_EQ(point[0], direct[(3 * resolution + 5) * 2]);
+	EXPECT_FLOAT_EQ(point[1], direct[(3 * resolution + 5) * 2 + 1]);
+	EXPECT_FLOAT_EQ(point[0], getPoint(terrain, 3, 5));
 
-    destroyGenerator(blender);
-    destroyGenerator(terrain);
-    destroyGenerator(base);
-    destroyContext(ctx);
+	destroyGenerator(blender);
+	destroyGenerator(terrain);
+	destroyGenerator(base);
+	destroyContext(ctx);
 }

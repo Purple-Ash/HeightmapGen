@@ -10,7 +10,7 @@
 
 MusgraveGeneratorImpl::MusgraveGeneratorImpl(ContextImpl* ctx,
 	const CommonSettings& common, const MusgraveSettings& m)
-	: GeneratorImpl(ctx, common), model(m), basis(common.seed),
+	: GeneratorImpl(ctx, common), musgraveSettings(m), basis(common.seed),
 	  warpX(ctx->getGenerator(m.warpX)), warpY(ctx->getGenerator(m.warpY)) {
 	if ((m.warpX && !warpX) || (m.warpY && !warpY)
 		|| common.resolution < 2 || !std::isfinite(common.scale) || common.scale <= 0
@@ -33,7 +33,7 @@ MusgraveGeneratorImpl::MusgraveGeneratorImpl(ContextImpl* ctx,
 
 }
 
-uint32_t MusgraveGeneratorImpl::getOutputLayerMask() const {
+uint32_t MusgraveGeneratorImpl::outputLayerMask() const {
 	return settings.requestedLayers & HG_LAYER_RIDGE_MAP;
 }
 
@@ -45,33 +45,33 @@ float MusgraveGeneratorImpl::getHeight(Vec2Int pos) {
 
 void MusgraveGeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
 	Point p{double(pos.x) * settings.scale, double(pos.y) * settings.scale, 0.0};
-	const double strength = model.distortion;
+	const double strength = musgraveSettings.distortion;
 	if (strength != 0.0) {
 		if (warpX || warpY) {
 			if (warpX) p.x += strength * warpX->getPoint(pos, true);
 			if (warpY) p.y += strength * warpY->getPoint(pos, true);
 		} else {
 			// Evaluate all components at the original point before displacing it.
-			const Point q{p.x + 0.5, p.y + 0.5, p.z + 0.5};
-			p.x += strength * basis.noise(q);
-			p.y += strength * basis.noise({q.x + 3.33, q.y + 3.33, q.z + 3.33});
-			p.z += strength * basis.noise({q.x + 7.77, q.y + 7.77, q.z + 7.77});
+			const Point warp = basis.vectorNoise(p);
+			p.x += strength * warp.x;
+			p.y += strength * warp.y;
+			p.z += strength * warp.z;
 		}
 	}
 
 	double total = 0.0, weight = 1.0;
-	for (int i = 0; i < model.octaves; ++i) {
-		const double ridge = model.offset - std::abs(basis.noise(p));
+	for (int i = 0; i < musgraveSettings.octaves; ++i) {
+		const double ridge = musgraveSettings.offset - std::abs(basis.noise(p));
 		const double signal = ridge * ridge * weight;
-		if (i == 0 && (getOutputLayerMask() & HG_LAYER_RIDGE_MAP))
+		if (i == 0 && (outputLayerMask() & HG_LAYER_RIDGE_MAP))
 			buffer[1] = float(2.0 * std::clamp(signal, 0.0, 1.0) - 1.0);
 		total += spectrum[i] * signal;
 		// The feedback uses the weighted signal BEFORE spectral attenuation.
-		weight = std::clamp(signal * model.gain, 0.0, 1.0);
+		weight = std::clamp(signal * musgraveSettings.gain, 0.0, 1.0);
 		if (weight == 0.0) break;
-		p.x *= model.lacunarity;
-		p.y *= model.lacunarity;
-		p.z *= model.lacunarity;
+		p.x *= musgraveSettings.lacunarity;
+		p.y *= musgraveSettings.lacunarity;
+		p.z *= musgraveSettings.lacunarity;
 	}
 	buffer[0] = float(total * settings.amplitude);
 }

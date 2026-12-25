@@ -186,11 +186,14 @@ enum class TerrainOp : int32_t {
 	Surface, Direction, Gabor, Profile, EnhancedSlope, Crest, Detail, Compose,
 	Fade, ErosionStart, Phacelle, ErosionStep, ErosionStack, ErosionEnd, Normalize
 };
+constexpr int32_t HG_MAX_COMPONENT_INPUTS = 16;
+constexpr int32_t HG_MAX_COMPONENT_PARAMETERS = 24;
+
 struct TerrainComponentSettings {
 	TerrainOp operation{};
-	Generator inputs[16]{};
-	int32_t ports[16]{};
-	float parameters[24]{};
+	Generator inputs[HG_MAX_COMPONENT_INPUTS]{};
+	int32_t ports[HG_MAX_COMPONENT_INPUTS]{}; // output socket of each input
+	float parameters[HG_MAX_COMPONENT_PARAMETERS]{};
 };
 
 struct GeneratorRequirements {
@@ -198,7 +201,11 @@ struct GeneratorRequirements {
 };
 
 struct TerrainPresetGrid {
-    int32_t resolution, chunksX, chunksY, startX, startY, ridge, blendRadius, samplingRadius;
+	int32_t resolution, chunksX, chunksY, startX, startY, ridge;
+	// Settings of the Blender blocks behind the output height. blendRadius is 0
+	// without a Blender and -1 when several Blenders disagree. The preset still
+	// loads then, but has no single radius to report; ignore samplingRadius.
+	int32_t blendRadius, samplingRadius;
 };
 
 extern "C" {

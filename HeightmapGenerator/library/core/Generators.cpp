@@ -11,9 +11,13 @@ GeneratorImpl::GeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) :
 
 GeneratorImpl::~GeneratorImpl() = default;
 
-uint32_t GeneratorImpl::getOutputLayerMask() const { return 0; }
-uint32_t GeneratorImpl::outputLayerMask() const { return getOutputLayerMask(); }
-int32_t GeneratorImpl::getOutputStride() const { return 1 + std::popcount(getOutputLayerMask()); }
+uint32_t GeneratorImpl::outputLayerMask() const { return 0; }
+int32_t GeneratorImpl::getOutputStride() const { return 1 + std::popcount(outputLayerMask()); }
+int32_t GeneratorImpl::socketCount() const { return getOutputStride(); }
+
+void GeneratorImpl::sampleSockets(Vec2Int pos, float* pixel, double*) {
+	getPointData(pos, pixel, true);
+}
 
 void GeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
 	buffer[0] = getHeight(pos);

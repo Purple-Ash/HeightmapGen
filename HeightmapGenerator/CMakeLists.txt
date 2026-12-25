@@ -114,6 +114,7 @@ add_executable(Tests ${TEST_SOURCES})
 target_link_libraries(Tests PRIVATE
     HeightmapGen
     GTest::gtest_main
+    nlohmann_json::nlohmann_json
     Threads::Threads
 )
 copy_onnxruntime(Tests)

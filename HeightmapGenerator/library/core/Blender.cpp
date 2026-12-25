@@ -229,7 +229,7 @@ SimpleBlenderImpl::SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& com
 	}
 }
 
-uint32_t SimpleBlenderImpl::getOutputLayerMask() const {
+uint32_t SimpleBlenderImpl::outputLayerMask() const {
     return baseGenerator->outputLayerMask();
 }
 

@@ -10,6 +10,9 @@
 #include <mutex>
 #include <atomic>
 
+// A pixel holds the height and at most one channel per bit of the layer mask.
+constexpr int maxOutputStride = 1 + 32;
+
 struct GeneratorImpl : std::enable_shared_from_this<GeneratorImpl> {
 private:
 	struct ChunkData {
@@ -35,7 +38,6 @@ protected:
 	virtual float getHeight(Vec2Int pos) = 0;
 	virtual void samplePointData(Vec2Int pos, float* buffer);
 	virtual void generateChunkData(Vec2Int chunkPos, float* buffer);
-	virtual uint32_t getOutputLayerMask() const;
 
 public:
 	GeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
@@ -45,7 +47,11 @@ public:
 	float getPoint(Vec2Int pos, bool forceSingleThreaded = false);
 	void getPointData(Vec2Int pos, float* buffer, bool forceSingleThreaded = false);
 	int32_t getOutputStride() const;
-	uint32_t outputLayerMask() const;
+	virtual uint32_t outputLayerMask() const;
+	// Component graphs read outputs by socket: 0 is the height, 1 the ridge map.
+	// Filters add sockets that chunks do not store. Their values go to extra.
+	virtual int32_t socketCount() const;
+	virtual void sampleSockets(Vec2Int pos, float* pixel, double* extra);
 	virtual void requestChunk(Vec2Int pos, bool forceSingleThreaded = false);
 	void requestPoint(Vec2Int pos, bool forceSingleThreaded = false);
 	bool probeChunk(Vec2Int pos, float* buffer);
@@ -82,6 +88,8 @@ class PerlinGeneratorImpl : public GeneratorImpl {
 	float getHeight(Vec2Int pos) override;
 
 public:
+	// The settings seed only has an effect when seeded is true. The default keeps
+	// the original fixed noise, whatever the seed.
 	PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded = false);
 };
 
@@ -124,10 +132,11 @@ class ErosionFilterGeneratorImpl : public GeneratorImpl {
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
 	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
-	uint32_t getOutputLayerMask() const override;
+	uint32_t outputLayerMask() const override;
 
 public:
-	void evaluate(Vec2Int pos, float* buffer, double* extra);
+	int32_t socketCount() const override;
+	void sampleSockets(Vec2Int pos, float* buffer, double* extra) override;
 	ErosionFilterGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings,
 		const ErosionFilterSettings& erosionSettings);
 };
@@ -150,16 +159,16 @@ public:
 
 class MusgraveGeneratorImpl : public GeneratorImpl {
 	using Point = ClassicNoise::Point;
-	MusgraveSettings model;
+	MusgraveSettings musgraveSettings;
 	ClassicNoise basis;
 	std::shared_ptr<GeneratorImpl> warpX, warpY;
 	std::array<double, 16> spectrum{};
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
-	uint32_t getOutputLayerMask() const override;
+	uint32_t outputLayerMask() const override;
 public:
 	MusgraveGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
-		const MusgraveSettings& model);
+		const MusgraveSettings& musgrave);
 };
 
 class DomainWarpGeneratorImpl : public GeneratorImpl {
@@ -169,7 +178,7 @@ class DomainWarpGeneratorImpl : public GeneratorImpl {
 	std::shared_ptr<GeneratorImpl> warpY;
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
-	uint32_t getOutputLayerMask() const override;
+	uint32_t outputLayerMask() const override;
 public:
 	DomainWarpGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
 		const DomainWarpSettings& warp);
@@ -195,7 +204,9 @@ public:
 		const CombineSettings& combine);
 };
 
-// Constant, Subtract and Multiply blocks.
+// Constant, Subtract and Multiply blocks. The Difference and Product components
+// are not duplicates: components pass doubles to each other, while these blocks
+// round every result to float. Saved presets use both.
 class ArithmeticGeneratorImpl : public GeneratorImpl {
 	enum class Operation { Constant, Subtract, Multiply };
 	Operation operation;
@@ -222,9 +233,10 @@ class GrenierGeneratorImpl : public GeneratorImpl {
 	std::shared_ptr<GeneratorImpl> amplitudeMask;
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
-	uint32_t getOutputLayerMask() const override;
+	uint32_t outputLayerMask() const override;
 public:
-	void evaluate(Vec2Int pos, float* buffer, double* extra);
+	int32_t socketCount() const override;
+	void sampleSockets(Vec2Int pos, float* buffer, double* extra) override;
 	GrenierGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
 		const GrenierSettings& grenier);
 };
@@ -302,7 +314,7 @@ protected:
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
 	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
-	uint32_t getOutputLayerMask() const override;
+	uint32_t outputLayerMask() const override;
 
 public:
 	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);

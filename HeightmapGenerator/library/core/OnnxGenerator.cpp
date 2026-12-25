@@ -75,7 +75,7 @@ OnnxGeneratorImpl::OnnxGeneratorImpl(ContextImpl* ctx, const CommonSettings& com
 	  outputLayerName(session.GetOutputNameAllocated(0, allocator)),
 	  outputTensorShape(checkedShape(session, true)),
 	  outputTensorElements(session.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementCount()) {
-	if (outputTensorShape[2] != outputTensorShape[3] || outputTensorShape[2] != commonSettings.resolution) {
+	if (outputTensorShape[2] != commonSettings.resolution) {
 		throw std::invalid_argument("Model output resolution does not match the requested resolution");
 	}
 

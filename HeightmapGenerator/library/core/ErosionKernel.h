@@ -8,28 +8,20 @@
 
 #pragma once
 #include "HeightmapGenAPI.h"
+#include "TerrainMath.h"
 #include "WorldNoise.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
-#include <stdexcept>
-#include <vector>
 
 namespace erosion {
 
-constexpr double pi = 3.1415926535897932384626433832795;
-constexpr double tau = 2.0 * pi;
-constexpr double epsilon = 1e-10;
+using terrainMath::clamp01;
+using terrainMath::lerp;
+using terrainMath::tau;
+using terrainMath::Vec2d;
 
-struct Vec2d {
-	double x = 0.0;
-	double y = 0.0;
-	Vec2d operator+(Vec2d b) const { return {x + b.x, y + b.y}; }
-	Vec2d operator-(Vec2d b) const { return {x - b.x, y - b.y}; }
-	Vec2d operator*(double s) const { return {x * s, y * s}; }
-	Vec2d& operator+=(Vec2d b) { x += b.x; y += b.y; return *this; }
-};
+constexpr double epsilon = 1e-10;
 
 struct PhacelleSample {
 	double cosine;
@@ -43,8 +35,6 @@ struct FilterSample {
 	double magnitude;
 };
 
-inline double clamp01(double x) { return std::clamp(x, 0.0, 1.0); }
-inline double lerp(double a, double b, double t) { return a + (b - a) * t; }
 inline double length(Vec2d v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 inline double dot(Vec2d a, Vec2d b) { return a.x * b.x + a.y * b.y; }
 
@@ -86,7 +76,7 @@ inline PhacelleSample phacelleNoise(Vec2d p, Vec2d direction, double cellScale,
 			const Vec2d random = cellOffset(int64_t(cellX) + i, int64_t(cellY) + j, seed);
 			const Vec2d fromCell = fraction - Vec2d{double(i) + random.x, double(j) + random.y};
 			const double distanceSquared = dot(fromCell, fromCell);
-			// exp(-2*dÂ˛) - 0.01111 is zero beyond this radius.
+			// exp(-2*d^2) - 0.01111 is zero beyond this radius.
 			if (distanceSquared >= 2.249954837665299) continue;
 			const double weight = std::exp(-2.0 * distanceSquared) - 0.01111;
 			const double angle = dot(fromCell, side) + tau * 0.25;
@@ -112,13 +102,10 @@ struct State {
 
 inline State initial(Vec2d inputSlope, double fade, const ErosionFilterSettings& cfg) {
 	State s{};
-	s.fadeTarget = fade;
+	s.fadeTarget = std::clamp(fade, -1.0, 1.0);
 	s.strength = double(cfg.strength) * cfg.erosionScale;
 	s.frequency = 1.0 / (double(cfg.erosionScale) * cfg.cellScale);
 	s.roundingMultiplier = 1.0;
-	s.magnitude = 0.0;
-	s.heightDelta = 0.0;
-	s.fadeTarget = std::clamp(s.fadeTarget, -1.0, 1.0);
 
 	const double slopeLength = std::max(length(inputSlope), epsilon);
 	const double inputRounding = lerp(cfg.creaseRounding, cfg.ridgeRounding,

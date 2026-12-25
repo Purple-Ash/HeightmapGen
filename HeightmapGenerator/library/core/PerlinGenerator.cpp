@@ -50,7 +50,8 @@ constexpr auto legacyPermutation = [] {
 
 PerlinGeneratorImpl::PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded)
     : GeneratorImpl(ctx, settings), permutation(legacyPermutation) {
-    // Preserve unbound legacy graphs and the seed-zero model erosion baseline.
+    // Only presets that wire the seed from a scalar node are seeded. All other
+    // callers, and seed zero, keep the original fixed permutation.
     if (seeded && settings.seed != 0) {
         uint64_t counter = settings.seed;
         for (int i = 255; i > 0; --i)

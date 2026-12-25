@@ -1,11 +1,16 @@
 #include "HeightmapGenAPI.h"
+#include "../library/core/TerrainComponentLayout.h"
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 #include <array>
 #include <cmath>
+#include <set>
+#include <string>
+#include <vector>
 
 namespace {
 class TerrainComponents : public testing::Test {
-  protected:
+protected:
 	Context ctx = createContext(2);
 	CommonSettings common{22, 0.02f, 1, 17, false, HG_LAYER_RIDGE_MAP};
 	void TearDown() override { destroyContext(ctx); }
@@ -54,6 +59,38 @@ TEST_F(TerrainComponents, RejectsInvalidEdgesAndParameters) {
 	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
 	settings.operation = TerrainOp(-1);
 	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
+}
+
+// The C++ table and the preset schema describe the same components.
+TEST(TerrainComponentLayout, MatchesPresetSchema) {
+	using namespace terrainComponent;
+	const auto schema = nlohmann::ordered_json::parse(
+#include "../library/core/TerrainPresetSchema.inc"
+	);
+	std::set<int> seen;
+	for (const auto& [kind, spec] : schema.items()) {
+		SCOPED_TRACE(kind);
+		const int op = spec.at("op");
+		if (op < 0) continue;
+		ASSERT_LT(size_t(op), std::size(layouts));
+		EXPECT_TRUE(seen.insert(op).second);
+		const auto& layout = layouts[op];
+		const auto inputs = spec.at("inputs").get<std::vector<std::string>>();
+		const auto required = spec.at("required").get<std::vector<std::string>>();
+		EXPECT_EQ(int(inputs.size()), layout.inputs);
+		EXPECT_EQ(int(spec.at("outputs").size()), layout.outputs);
+		ASSERT_EQ(int(required.size()), layout.required);
+		ASSERT_LE(required.size(), inputs.size());
+		EXPECT_TRUE(std::equal(required.begin(), required.end(), inputs.begin()));
+		// Callers of the C API rely on slots following the schema order.
+		int slot = 0;
+		for (const auto& [name, value] : spec.at("params").items())
+			if (!isCommonSetting(name)) EXPECT_EQ(parameterSlot(layout, name), slot++) << name;
+		int named = 0;
+		for (const auto& parameter : layout.parameters) named += parameter.name != nullptr;
+		EXPECT_EQ(named, slot);
+	}
+	EXPECT_EQ(seen.size(), std::size(layouts));
 }
 
 TEST_F(TerrainComponents, DeltaIsInOutputUnits) {

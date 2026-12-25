@@ -25,8 +25,12 @@ CommonSettings outputSettings{seed, 0.02f, 5.0f, 129, true};
 ErosionFilterSettings filter{};
 filter.baseGeneratorImpl = base;
 Generator terrain = createErosionFilterGenerator(ctx, outputSettings, filter);
-// Destroy terrain before base, then destroy the context.
+// Destroy both when finished, then destroy the context.
 ~~~
+
+The filter keeps its source alive, so an uncached source can be destroyed first.
+Keep a cached source until the filter is no longer used: destroying it cancels
+its chunk generation, and chunks it had not finished yet would read as zero.
 
 The filter samples the source with a one-point halo for finite-difference
 slopes. Its noise is keyed by world cell coordinates and output seed. It stores

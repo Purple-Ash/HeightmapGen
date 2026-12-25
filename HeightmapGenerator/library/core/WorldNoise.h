@@ -3,12 +3,15 @@
 // Terrain Erosion Filter. This file is subject to the Mozilla Public License,
 // version 2.0. See https://mozilla.org/MPL/2.0/.
 #pragma once
+#include "TerrainMath.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 
 namespace worldNoise {
+
+using terrainMath::lerp;
 
 inline uint64_t mix(uint64_t value) {
 	value += 0x9e3779b97f4a7c15ULL;
@@ -23,7 +26,6 @@ inline uint64_t cellHash(int64_t x, int64_t y, uint64_t seed) {
 
 inline double unit(uint64_t bits) { return double(bits >> 11) * (1.0 / 9007199254740992.0); }
 inline double smooth(double t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
-inline double lerp(double a, double b, double t) { return a + (b - a) * t; }
 
 inline double gradientDot(int64_t x, int64_t y, uint64_t seed, double dx, double dy) {
 	constexpr double diagonal = 0.7071067811865475244;

@@ -3,20 +3,25 @@
 // The sparse Gabor field is keyed by world cells instead of a fixed image UV.
 
 #pragma once
+#include "TerrainMath.h"
 #include "WorldNoise.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <stdexcept>
 
 namespace ravines {
 
-constexpr double pi = 3.1415926535897932384626433832795;
-constexpr double tau = 2.0 * pi;
+using terrainMath::pi;
+using terrainMath::smoothstep;
+using terrainMath::tau;
+using terrainMath::Vec2d;
 
-struct Vec2d {
-	double x, y;
-};
+// Each noise field of one generator derives its own seed from the shared one.
+constexpr uint64_t crestSeedSalt = 0xbb67ae8584caa73bULL;
+constexpr uint64_t secondLevelSeedSalt = 0x3c6ef372fe94f82bULL;
+
+// Crest detail has this many times the ravine frequency.
+constexpr double crestFrequencyRatio = 4.0;
 
 struct ComplexField {
 	double real = 0, imag = 0;
@@ -91,11 +96,15 @@ inline Pattern shape(const ComplexField& field, double rounding, bool radialAtte
 	};
 }
 
-inline double smoothstep(double a, double b, double x) {
-	const double t = std::clamp((x - a) / (b - a), 0.0, 1.0);
-	return t * t * (3.0 - 2.0 * t);
+// Crest detail fades in where the ravine phase approaches a ridge.
+inline double crestMask(double phase) {
+	return smoothstep(0.25 * pi, 0.35 * pi, std::abs(phase));
 }
 
+// Takes coordinates already multiplied by the crest frequency.
+inline double crestNoise(Vec2d p, uint64_t seed, int octaves) {
+	return worldNoise::fractal(p.x, p.y, worldNoise::mix(seed ^ crestSeedSalt), octaves, 2.0, 0.5);
+}
 
 inline Pattern pattern(Vec2d p, Vec2d slope, double frequency, double rounding,
 	bool radialAttenuation, uint64_t seed) {

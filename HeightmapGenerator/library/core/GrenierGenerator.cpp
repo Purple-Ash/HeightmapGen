@@ -43,7 +43,7 @@ GrenierGeneratorImpl::GrenierGeneratorImpl(ContextImpl* ctx,
 		throw std::invalid_argument("Invalid Grenier settings");
 }
 
-uint32_t GrenierGeneratorImpl::getOutputLayerMask() const {
+uint32_t GrenierGeneratorImpl::outputLayerMask() const {
 	return settings.requestedLayers & HG_LAYER_RIDGE_MAP;
 }
 
@@ -54,27 +54,23 @@ float GrenierGeneratorImpl::getHeight(Vec2Int pos) {
 }
 
 void GrenierGeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
-	evaluate(pos, buffer, nullptr);
+	sampleSockets(pos, buffer, nullptr);
 }
 
-void GrenierGeneratorImpl::evaluate(Vec2Int pos, float* buffer, double* extra) {
+int32_t GrenierGeneratorImpl::socketCount() const { return 4; }
+
+void GrenierGeneratorImpl::sampleSockets(Vec2Int pos, float* buffer, double* extra) {
 	const double baseAmplitude = source->getSettings().amplitude;
 	const double height = source->getPoint(pos, true) / baseAmplitude;
+	// Gradients and Gabor derivatives are both expressed per scaled world unit.
 	Vec2d slope{};
 	if (slopeX && slopeY) {
-		slope.x = slopeX->getPoint(pos, true) / baseAmplitude;
-		slope.y = slopeY->getPoint(pos, true) / baseAmplitude;
+		slope.x = slopeX->getPoint(pos, true) / baseAmplitude / settings.scale;
+		slope.y = slopeY->getPoint(pos, true) / baseAmplitude / settings.scale;
 	} else {
-		slope.x = (double(source->getPoint({clampedCoordinate(int64_t(pos.x) + 1), pos.y}, true))
-			- source->getPoint({clampedCoordinate(int64_t(pos.x) - 1), pos.y}, true))
-			/ (2.0 * baseAmplitude);
-		slope.y = (double(source->getPoint({pos.x, clampedCoordinate(int64_t(pos.y) + 1)}, true))
-			- source->getPoint({pos.x, clampedCoordinate(int64_t(pos.y) - 1)}, true))
-			/ (2.0 * baseAmplitude);
+		const Slope central = ravineSlope(sampleNeighbors(*source, pos), baseAmplitude, settings.scale);
+		slope = {central.x, central.y};
 	}
-	// Gradients and Gabor derivatives are both expressed per scaled world unit.
-	slope.x /= settings.scale;
-	slope.y /= settings.scale;
 	const double mask = amplitudeMask
 		? std::clamp(double(amplitudeMask->getPoint(pos, true)), 0.0, 1.0) : 1.0;
 	const double amplitude = double(grenierSettings.amplitude) * mask;
@@ -84,12 +80,9 @@ void GrenierGeneratorImpl::evaluate(Vec2Int pos, float* buffer, double* extra) {
 		worldNoise::mix(settings.seed));
 	double detail = amplitude * first.height;
 	if (grenierSettings.crestAmplitude > 0) {
-		const double crestMask = smoothstep(0.25 * pi, 0.35 * pi, std::abs(first.phase));
-		const double crest = worldNoise::fractal(p.x * grenierSettings.frequency * 4.0,
-			p.y * grenierSettings.frequency * 4.0,
-			worldNoise::mix(settings.seed ^ 0xbb67ae8584caa73bULL),
-			grenierSettings.crestOctaves, 2.0, 0.5);
-		detail += amplitude * grenierSettings.crestAmplitude * crestMask * crest;
+		const double frequency = grenierSettings.frequency * crestFrequencyRatio;
+		const double crest = crestNoise(p * frequency, settings.seed, grenierSettings.crestOctaves);
+		detail += amplitude * grenierSettings.crestAmplitude * crestMask(first.phase) * crest;
 	}
 	if (grenierSettings.secondLevel) {
 		const Vec2d enhancedSlope{slope.x + amplitude * first.gradX,
@@ -97,7 +90,7 @@ void GrenierGeneratorImpl::evaluate(Vec2Int pos, float* buffer, double* extra) {
 		const Pattern second = pattern(p, enhancedSlope,
 			grenierSettings.frequency * grenierSettings.secondFrequencyRatio,
 			grenierSettings.rounding, grenierSettings.radialAttenuation,
-			worldNoise::mix(settings.seed ^ 0x3c6ef372fe94f82bULL));
+			worldNoise::mix(settings.seed ^ secondLevelSeedSalt));
 		detail += amplitude * grenierSettings.secondAmplitudeRatio * first.height * second.height;
 	}
 	if (extra) {
@@ -105,5 +98,5 @@ void GrenierGeneratorImpl::evaluate(Vec2Int pos, float* buffer, double* extra) {
 		extra[1] = first.phase;
 	}
 	buffer[0] = float((height + detail) * settings.amplitude);
-	if (getOutputLayerMask() & HG_LAYER_RIDGE_MAP) buffer[1] = float(first.ridge);
+	if (outputLayerMask() & HG_LAYER_RIDGE_MAP) buffer[1] = float(first.ridge);
 }

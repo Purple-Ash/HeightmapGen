@@ -19,13 +19,13 @@ namespace {
 
 using namespace erosion;
 
-void outputSample(int64_t x, int64_t y, double height, double slopeX, double slopeY,
+void outputSample(int64_t x, int64_t y, double height, Slope slope,
 	const CommonSettings& common, const ErosionFilterSettings& cfg, float* output, double* extra = nullptr) {
 	const Vec2d p{double(x) * common.scale, double(y) * common.scale};
 	const double fade = std::clamp(
 		2.0 * (height - cfg.valleyAltitude) / (cfg.peakAltitude - cfg.valleyAltitude) - 1.0,
 		-1.0, 1.0);
-	const FilterSample result = erosionFilter(p, {slopeX, slopeY}, fade, cfg, common.seed);
+	const FilterSample result = erosionFilter(p, {slope.x, slope.y}, fade, cfg, common.seed);
 	if (cfg.outputMode == 1) {
 		output[0] = float(result.ridgeMap);
 		return;
@@ -70,7 +70,7 @@ ErosionFilterGeneratorImpl::ErosionFilterGeneratorImpl(ContextImpl* ctx,
 		throw std::invalid_argument("Invalid erosion filter source or settings");
 }
 
-uint32_t ErosionFilterGeneratorImpl::getOutputLayerMask() const {
+uint32_t ErosionFilterGeneratorImpl::outputLayerMask() const {
 	return erosionSettings.outputMode == 0 ? settings.requestedLayers & HG_LAYER_RIDGE_MAP : 0;
 }
 
@@ -81,20 +81,16 @@ float ErosionFilterGeneratorImpl::getHeight(Vec2Int pos) {
 }
 
 void ErosionFilterGeneratorImpl::samplePointData(Vec2Int pos, float* output) {
-	evaluate(pos, output, nullptr);
+	sampleSockets(pos, output, nullptr);
 }
 
-void ErosionFilterGeneratorImpl::evaluate(Vec2Int pos, float* output, double* extra) {
+int32_t ErosionFilterGeneratorImpl::socketCount() const { return 3; }
+
+void ErosionFilterGeneratorImpl::sampleSockets(Vec2Int pos, float* output, double* extra) {
 	const double baseAmplitude = baseGenerator->getSettings().amplitude;
-	const double inverseSlopeScale = 1.0 / (2.0 * baseAmplitude * settings.scale);
 	const double height = baseGenerator->getPoint(pos, true) / baseAmplitude;
-	const double slopeX = (baseGenerator->getPoint({clampedCoordinate(int64_t(pos.x) + 1), pos.y}, true)
-		- baseGenerator->getPoint({clampedCoordinate(int64_t(pos.x) - 1), pos.y}, true))
-		* inverseSlopeScale;
-	const double slopeY = (baseGenerator->getPoint({pos.x, clampedCoordinate(int64_t(pos.y) + 1)}, true)
-		- baseGenerator->getPoint({pos.x, clampedCoordinate(int64_t(pos.y) - 1)}, true))
-		* inverseSlopeScale;
-	outputSample(pos.x, pos.y, height, slopeX, slopeY, settings, erosionSettings, output, extra);
+	const Slope slope = erosionSlope(sampleNeighbors(*baseGenerator, pos), baseAmplitude, settings.scale);
+	outputSample(pos.x, pos.y, height, slope, settings, erosionSettings, output, extra);
 }
 
 void ErosionFilterGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buffer) {
@@ -122,14 +118,13 @@ void ErosionFilterGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buff
 	}
 
 	const double baseAmplitude = baseGenerator->getSettings().amplitude;
-	const double inverseSlopeScale = 1.0 / (2.0 * baseAmplitude * settings.scale);
 	for (int32_t x = 0; x < resolution; ++x) {
 		for (int32_t y = 0; y < resolution; ++y) {
 			const size_t center = (size_t(x) + 1) * padded + size_t(y) + 1;
 			const double height = heights[center] / baseAmplitude;
-			const double slopeX = (heights[center + padded] - heights[center - padded]) * inverseSlopeScale;
-			const double slopeY = (heights[center + 1] - heights[center - 1]) * inverseSlopeScale;
-			outputSample(originX + x, originY + y, height, slopeX, slopeY,
+			const Slope slope = erosionSlope({heights[center + padded], heights[center - padded],
+				heights[center + 1], heights[center - 1]}, baseAmplitude, settings.scale);
+			outputSample(originX + x, originY + y, height, slope,
 				settings, erosionSettings,
 				buffer + (size_t(x) * resolution + y) * outputStride);
 		}

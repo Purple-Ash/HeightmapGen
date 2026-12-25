@@ -5,12 +5,11 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <stdexcept>
 
 namespace {
 
-using worldNoise::lerp;
+using terrainMath::lerp;
 
 bool validCommon(const CommonSettings& common) {
 	return common.resolution >= 2 && std::isfinite(common.scale) && common.scale > 0
@@ -43,7 +42,7 @@ float bilinearHeight(const std::shared_ptr<GeneratorImpl>& source, double x, dou
 void bilinearData(const std::shared_ptr<GeneratorImpl>& source, double x, double y,
 	uint32_t outputMask, float* buffer) {
 	const BilinearPosition p = bilinearPosition(x, y);
-	std::array<float, 33> a{}, b{}, c{}, d{};
+	std::array<float, maxOutputStride> a{}, b{}, c{}, d{};
 	source->getPointData(p.p00, a.data(), true);
 	source->getPointData(p.p10, b.data(), true);
 	source->getPointData(p.p01, c.data(), true);
@@ -106,7 +105,7 @@ DomainWarpGeneratorImpl::DomainWarpGeneratorImpl(ContextImpl* ctx,
 		throw std::invalid_argument("Invalid domain warp settings");
 }
 
-uint32_t DomainWarpGeneratorImpl::getOutputLayerMask() const {
+uint32_t DomainWarpGeneratorImpl::outputLayerMask() const {
 	return settings.requestedLayers & source->outputLayerMask();
 }
 
@@ -121,7 +120,7 @@ void DomainWarpGeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
 	const double dy = warpY ? double(warpY->getPoint(pos, true)) * warpSettings.strengthY : 0.0;
 	const double x = double(pos.x) + dx, y = double(pos.y) + dy;
 	if (getOutputStride() == 1) buffer[0] = bilinearHeight(source, x, y);
-	else bilinearData(source, x, y, getOutputLayerMask(), buffer);
+	else bilinearData(source, x, y, outputLayerMask(), buffer);
 }
 
 GradientGeneratorImpl::GradientGeneratorImpl(ContextImpl* ctx,
@@ -135,13 +134,9 @@ GradientGeneratorImpl::GradientGeneratorImpl(ContextImpl* ctx,
 
 float GradientGeneratorImpl::getHeight(Vec2Int pos) {
 	const int64_t step = gradientSettings.step;
-	const Vec2Int positive = gradientSettings.axis == 0
-		? Vec2Int{clampedCoordinate(int64_t(pos.x) + step), pos.y}
-		: Vec2Int{pos.x, clampedCoordinate(int64_t(pos.y) + step)};
-	const Vec2Int negative = gradientSettings.axis == 0
-		? Vec2Int{clampedCoordinate(int64_t(pos.x) - step), pos.y}
-		: Vec2Int{pos.x, clampedCoordinate(int64_t(pos.y) - step)};
-	return float((double(source->getPoint(positive, true)) - source->getPoint(negative, true))
+	const int64_t dx = gradientSettings.axis == 0 ? step : 0, dy = step - dx;
+	return float((double(source->getPoint(offsetPoint(pos, dx, dy), true))
+		- source->getPoint(offsetPoint(pos, -dx, -dy), true))
 		* settings.amplitude / (2.0 * step));
 }
 
