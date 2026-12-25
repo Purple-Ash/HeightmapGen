@@ -6,6 +6,8 @@
 *.so
 *.dylib
 *.dll
+__pycache__/
+*.pyc
 
 .idea
 .vs
