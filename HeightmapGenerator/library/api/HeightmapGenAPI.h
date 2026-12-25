@@ -179,7 +179,7 @@ struct BlenderSettings
 };
 
 // Terrain component sockets are scalar. Input, output and parameter order
-// follow tools/terrain_components.py. The first output is the primary field.
+// follow core/TerrainPresetSchema.inc. The first output is the primary field.
 enum class TerrainOp : int32_t {
 	Select, Pack, Absolute, Clamp, Power, Sum, Product, Difference, Smoothstep,
 	Coordinates, VectorNoise, Displace, Perlin3, RidgeProfile, RidgeOctave,
