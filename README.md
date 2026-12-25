@@ -16,6 +16,14 @@ sources. See [settings and performance notes](docs/erosion-filter.md) and
 [pixel layers and stride](docs/terrain-layers.md). Terrain graphs are saved as
 JSON [presets](docs/terrain-preset-format.md).
 
+## Terrain graph editor
+
+The [Python terrain graph editor](docs/terrain-graph.md) connects scalar noise,
+domain warp, slope, erosion filter, Grenier-style ravines, and combine nodes.
+It exports a stitched 16-bit PNG for any requested chunk grid. Run
+`py tools/terrain_graph_editor.py` after building the native DLL and installing
+Pillow. See the [preset, build and test instructions](docs/terrain-presets.md).
+
 ## Dev-container
 
 Running in dev-container: `.devcontainer/` includes a Dockerfile that will automatically set up a Debian environment with C++ toolchain already installed. Requires dev containers capable IDE (or manual tinkering with Docker)
