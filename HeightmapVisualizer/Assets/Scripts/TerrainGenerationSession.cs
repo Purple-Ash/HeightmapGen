@@ -180,7 +180,6 @@ internal sealed class TerrainGenerationSession : IDisposable
                 case TerrainGen.GeneratorType.HydraulicErosion:
                 case TerrainGen.GeneratorType.ErosionWithFilter:
                 case TerrainGen.GeneratorType.JohansenErosionFilter:
-                case TerrainGen.GeneratorType.ErosionRidgeMap:
                     var baseSettings = settings;
                     baseSettings.amplitude = 1f;
                     baseSettings.cacheable = false;
@@ -195,7 +194,6 @@ internal sealed class TerrainGenerationSession : IDisposable
                         bool runDroplets = combined && erosion.numIterations > 0;
                         if (combined) settings.requestedLayers = 0;
                         filter.baseGeneratorImpl = baseGenerator;
-                        filter.outputMode = type == TerrainGen.GeneratorType.ErosionRidgeMap ? 1 : 0;
                         IntPtr filtered = HeightmapGenAPI.createErosionFilterGenerator(context,
                             runDroplets ? baseSettings : settings, filter);
                         if (filtered == IntPtr.Zero) throw new InvalidOperationException("Failed to create Johansen erosion filter.");

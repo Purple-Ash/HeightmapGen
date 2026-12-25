@@ -17,13 +17,12 @@ public class TerrainGen : MonoBehaviour
         BPGenerator,
         ModelErosion,
         JohansenErosionFilter,
-        ErosionRidgeMap,
-        GraphPreset,
-        ErosionWithFilter
+        GraphPreset = 7, // Scenes store these numbers. 6 is unused.
+        ErosionWithFilter = 8
     }
 
     [AttributeUsage(AttributeTargets.Field)]
-    public sealed class GeneratorSpecificAttribute : Attribute
+    public class GeneratorSpecificAttribute : Attribute
     {
         public GeneratorType[] Generators { get; }
 
@@ -31,6 +30,16 @@ public class TerrainGen : MonoBehaviour
         {
             Generators = generators;
         }
+    }
+
+    private sealed class HydraulicSettingAttribute : GeneratorSpecificAttribute
+    {
+        public HydraulicSettingAttribute() : base(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter) { }
+    }
+
+    private sealed class FilterSettingAttribute : GeneratorSpecificAttribute
+    {
+        public FilterSettingAttribute() : base(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionWithFilter) { }
     }
 
     [AttributeUsage(AttributeTargets.Field)]
@@ -105,82 +114,45 @@ public class TerrainGen : MonoBehaviour
     [Min(1)][SerializeField] private int edgeSamplingRadius = 2;
 
     [Header("Hydraulic Erosion Settings")]
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [SerializeField] private int erosionSeed;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0)][SerializeField] private int erosionIterations = 10;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(1)][SerializeField] private int erosionRadius = 3;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(1)][SerializeField] private int maxDropletLifetime = 30;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0)][SerializeField] private int padding = 30;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float inertia = 0.05f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float sedimentCapacityFactor = 4.0f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float minSedimentCapacity = 0.01f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float erodeSpeed = 0.3f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float depositSpeed = 0.3f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float evaporateSpeed = 0.01f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float gravity = 4.0f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float initialSpeed = 1.0f;
-    [GeneratorSpecific(GeneratorType.HydraulicErosion, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float initialWaterVolume = 1.0f;
+    [HydraulicSetting, SerializeField] private int erosionSeed;
+    [HydraulicSetting, Min(0), SerializeField] private int erosionIterations = 10;
+    [HydraulicSetting, Min(1), SerializeField] private int erosionRadius = 3;
+    [HydraulicSetting, Min(1), SerializeField] private int maxDropletLifetime = 30;
+    [HydraulicSetting, Min(0), SerializeField] private int padding = 30;
+    [HydraulicSetting, Range(0.0f, 1.0f), SerializeField] private float inertia = 0.05f;
+    [HydraulicSetting, Min(0.0f), SerializeField] private float sedimentCapacityFactor = 4.0f;
+    [HydraulicSetting, Min(0.0f), SerializeField] private float minSedimentCapacity = 0.01f;
+    [HydraulicSetting, Range(0.0f, 1.0f), SerializeField] private float erodeSpeed = 0.3f;
+    [HydraulicSetting, Range(0.0f, 1.0f), SerializeField] private float depositSpeed = 0.3f;
+    [HydraulicSetting, Range(0.0f, 1.0f), SerializeField] private float evaporateSpeed = 0.01f;
+    [HydraulicSetting, Min(0.0f), SerializeField] private float gravity = 4.0f;
+    [HydraulicSetting, Min(0.0f), SerializeField] private float initialSpeed = 1.0f;
+    [HydraulicSetting, Min(0.0f), SerializeField] private float initialWaterVolume = 1.0f;
 
     [Header("Johansen Erosion Filter")]
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0001f)][SerializeField] private float filterScale = 0.15f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterStrength = 0.22f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterGullyWeight = 0.5f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0001f)][SerializeField] private float filterDetail = 1.5f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterRidgeRounding = 0.1f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterCreaseRounding;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterInputRounding = 0.1f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterOctaveRounding = 2.0f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterInputOnset = 1.25f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterGullyOnset = 1.25f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterRidgeInputOnset = 2.8f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterRidgeGullyOnset = 1.5f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterAssumedSlope = 0.7f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float filterAssumedSlopeMix = 1.0f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0001f)][SerializeField] private float filterCellScale = 0.7f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float filterNormalization = 0.5f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Range(0, 16)][SerializeField] private int filterOctaves = 5;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(0.0f)][SerializeField] private float filterGain = 0.5f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Min(1.0f)][SerializeField] private float filterLacunarity = 2.0f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [SerializeField] private float filterValleyAltitude = 0.2f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [SerializeField] private float filterPeakAltitude = 0.8f;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [SerializeField] private float filterHeightOffset;
-    [GeneratorSpecific(GeneratorType.JohansenErosionFilter, GeneratorType.ErosionRidgeMap, GeneratorType.ErosionWithFilter)]
-    [Range(0.0f, 1.0f)][SerializeField] private float filterHeightOffsetFade;
+    [FilterSetting, Min(0.0001f), SerializeField] private float filterScale = 0.15f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterStrength = 0.22f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterGullyWeight = 0.5f;
+    [FilterSetting, Min(0.0001f), SerializeField] private float filterDetail = 1.5f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterRidgeRounding = 0.1f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterCreaseRounding;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterInputRounding = 0.1f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterOctaveRounding = 2.0f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterInputOnset = 1.25f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterGullyOnset = 1.25f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterRidgeInputOnset = 2.8f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterRidgeGullyOnset = 1.5f;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterAssumedSlope = 0.7f;
+    [FilterSetting, Range(0.0f, 1.0f), SerializeField] private float filterAssumedSlopeMix = 1.0f;
+    [FilterSetting, Min(0.0001f), SerializeField] private float filterCellScale = 0.7f;
+    [FilterSetting, Range(0.0f, 1.0f), SerializeField] private float filterNormalization = 0.5f;
+    [FilterSetting, Range(0, 16), SerializeField] private int filterOctaves = 5;
+    [FilterSetting, Min(0.0f), SerializeField] private float filterGain = 0.5f;
+    [FilterSetting, Min(1.0f), SerializeField] private float filterLacunarity = 2.0f;
+    [FilterSetting, SerializeField] private float filterValleyAltitude = 0.2f;
+    [FilterSetting, SerializeField] private float filterPeakAltitude = 0.8f;
+    [FilterSetting, SerializeField] private float filterHeightOffset;
+    [FilterSetting, Range(0.0f, 1.0f), SerializeField] private float filterHeightOffsetFade;
 
     public static bool IsGenerating { get; private set; }
     public bool KeyboardShortcutsEnabled { get; set; } = true;

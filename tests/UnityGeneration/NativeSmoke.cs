@@ -12,7 +12,7 @@ public class TerrainGen
     public enum GeneratorType
     {
         HydraulicErosion, Perlin, BrownianNoise, BPGenerator, ModelErosion,
-        JohansenErosionFilter, ErosionRidgeMap, GraphPreset, ErosionWithFilter
+        JohansenErosionFilter, GraphPreset = 7, ErosionWithFilter = 8
     }
 }
 
