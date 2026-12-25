@@ -51,7 +51,7 @@ public sealed class SlopeGradientVisualization : TerrainVisualization
         Color[] colors = new Color[vertices.Length];
         for (int i = 0; i < vertices.Length; i++)
         {
-            float height = vertices[i].y;
+            float height = vertices[i].y * context.HeightScale;
             if (relativeToAmplitude)
             {
                 height = Mathf.Abs(context.Amplitude) > Mathf.Epsilon ? height / context.Amplitude : 0f;

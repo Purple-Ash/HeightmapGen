@@ -13,6 +13,9 @@ public class Chunk : MonoBehaviour
 
     private Mesh generatedMesh;
     private float generationAmplitude;
+    private float? originalScaleY;
+    private float heightScale = 1f;
+    private bool hasRidgeMap;
     private TerrainVisualization activeVisualization;
     private TerrainVisualizationContext visualizationContext;
 
@@ -30,11 +33,15 @@ public class Chunk : MonoBehaviour
         };
     }
 
-    public void generateMesh(float[] newMeshData, int sizeX, int sizeY, float scale, float amplitude)
+    public void generateMesh(float[] newMeshData, int sizeX, int sizeY, float scale,
+        float amplitude, int stride = 1, uint layerMask = 0)
     {
+        if (stride < 1 || newMeshData == null || newMeshData.Length != sizeX * sizeY * stride)
+            throw new System.ArgumentException("Terrain pixel buffer has an invalid stride or length.");
         TerrainVisualization previousVisualization = activeVisualization;
         ReleaseVisualization();
         generationAmplitude = amplitude;
+        hasRidgeMap = (layerMask & HeightmapGenAPI.RidgeMapLayer) != 0;
         Mesh newMesh = new Mesh();
         if (generatedMesh != null)
         {
@@ -50,6 +57,7 @@ public class Chunk : MonoBehaviour
         Vector3[] vertices = new Vector3[totalVertices];
         Color[] colors = new Color[totalVertices];
         Vector2[] UVs = new Vector2[totalVertices];
+        Vector2[] ridgeUVs = new Vector2[totalVertices];
         List<int> triangles = new List<int>((gridX - 1) * (gridY - 1) * 6);
 
         for (int i = 0; i < gridX; i++)
@@ -58,7 +66,8 @@ public class Chunk : MonoBehaviour
             {
                 int index = i * gridY + j;
 
-                float height = (index < newMeshData.Length) ? newMeshData[index] : 0.0f;
+                float height = newMeshData[index * stride];
+                float ridge = hasRidgeMap ? newMeshData[index * stride + 1] : 0f;
 
                 // Position vertices using the world scale factor
                 Vector3 newVertex = new Vector3(i * scale, height, j * scale);
@@ -69,6 +78,7 @@ public class Chunk : MonoBehaviour
                 float u = (gridX > 1) ? (float)i / (gridX - 1) : 0.0f;
                 float v = (gridY > 1) ? (float)j / (gridY - 1) : 0.0f;
                 UVs[index] = new Vector2(u, v);
+                ridgeUVs[index] = new Vector2(ridge, 0f);
 
                 if (i < gridX - 1 && j < gridY - 1)
                 {
@@ -91,6 +101,7 @@ public class Chunk : MonoBehaviour
         newMesh.vertices = vertices;
         newMesh.colors = colors;
         newMesh.uv = UVs;
+        newMesh.uv2 = ridgeUVs;
         newMesh.triangles = triangles.ToArray();
 
         newMesh.RecalculateNormals();
@@ -108,6 +119,18 @@ public class Chunk : MonoBehaviour
         ApplyVisualization(previousVisualization);
     }
 
+    public void SetPresetHeight(float scale)
+    {
+        if (heightScale == scale) return;
+        Vector3 size = transform.localScale;
+        originalScaleY ??= size.y;
+        heightScale = scale;
+        size.y = originalScaleY.Value * scale;
+        transform.localScale = size;
+        // The collider follows the transform. Refresh slope colors and shader amplitude.
+        if (activeVisualization != null) ApplyVisualization(activeVisualization);
+    }
+
     public void ApplyVisualization(TerrainVisualization visualization)
     {
         ReleaseVisualization();
@@ -116,7 +139,7 @@ public class Chunk : MonoBehaviour
         if (visualizationContext == null)
         {
             visualizationContext = new TerrainVisualizationContext(
-                generatedMesh, GetComponent<Renderer>(), transform, generationAmplitude);
+                generatedMesh, GetComponent<Renderer>(), transform, generationAmplitude, hasRidgeMap, heightScale);
         }
         activeVisualization = visualization;
         try

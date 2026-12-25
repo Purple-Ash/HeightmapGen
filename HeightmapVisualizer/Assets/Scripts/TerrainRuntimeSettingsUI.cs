@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -363,6 +364,17 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
 
     private bool IsVisibleForCurrentSettings(FieldInfo field)
     {
+        FieldInfo mode = typeof(TerrainGen).GetField("generatorType",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if ((TerrainGen.GeneratorType)draftSettings[mode] == TerrainGen.GeneratorType.GraphPreset)
+        {
+            switch (field.Name)
+            {
+                case "chunkCount": case "resolution": case "scale": case "amplitude": case "seed":
+                case "useBlender": case "blendingRadius": case "edgeSamplingRadius": case "outputRidgeMapLayer":
+                    return false;
+            }
+        }
         TerrainGen.GeneratorSpecificAttribute generatorSpecific =
             field.GetCustomAttribute<TerrainGen.GeneratorSpecificAttribute>();
         if (generatorSpecific != null)
@@ -552,6 +564,31 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         InputField input = CreateInputField(row, FormatValue(draftSettings[field]), "Value");
         SetFlexibleWidth(input.GetComponent<RectTransform>(), 1f);
 
+        if (field.Name == "presetFile")
+        {
+            void Cycle(int delta)
+            {
+                string directory = Path.Combine(Application.streamingAssetsPath, "Presets");
+                if (!Directory.Exists(directory)) return;
+                string[] files = Array.ConvertAll(Directory.GetFiles(directory, "*.json"), p => Path.GetFileName(p));
+                if (files.Length == 0) return;
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                int current = Array.IndexOf(files, input.text);
+                input.text = files[current < 0 ? 0 : (current + delta + files.Length) % files.Length];
+                RebuildFieldControls(field, input.text);
+            }
+            foreach (int direction in new[] { -1, 1 })
+            {
+                Button step = CreateButton("Choose preset", row, direction < 0 ? "<" : ">", FieldColor,
+                    () => Cycle(direction));
+                step.gameObject.AddComponent<LayoutElement>().preferredWidth = 28;
+            }
+            AddGraphInputs(input.text);
+            Text hint = CreateText("Graph help", content, "0.1 world units per graph unit  •  Height updates on exit",
+                11, MutedTextColor, TextAnchor.MiddleRight);
+            SetPreferredHeight(hint.rectTransform, 18f);
+        }
+
         int requiredResolution = 0;
         bool resolutionLocked = field.Name == "resolution" &&
                                 TryGetSelectedModelResolutionRequirement(out requiredResolution);
@@ -573,7 +610,8 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
 
         Action commit = () =>
         {
-            if (TryParseValue(input.text, field.FieldType, out object parsedValue))
+            if (TryParseValue(input.text, field.FieldType, out object parsedValue) &&
+                !(parsedValue is float number && (float.IsNaN(number) || float.IsInfinity(number))))
             {
                 object constrainedValue = ApplyNumericConstraints(field, parsedValue);
                 draftSettings[field] = constrainedValue;
@@ -588,7 +626,9 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         input.onEndEdit.AddListener(_ =>
         {
             commit();
-            if (field.Name == "bpModelPath" || field.Name == "erosionModelPath")
+            if (field.Name == "heightUnits")
+                terrain.SetPresetHeightUnits((float)draftSettings[field]);
+            if (field.Name == "presetFile" || field.Name == "bpModelPath" || field.Name == "erosionModelPath")
             {
                 RebuildFieldControls();
             }
@@ -665,9 +705,48 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         pendingInputCommits.Add(commit);
     }
 
-    private RectTransform CreateRow(FieldInfo field)
+    private void AddGraphInputs(string file)
     {
-        RectTransform row = CreateObject(field.Name, content).GetComponent<RectTransform>();
+        List<TerrainPreset.Input> fields;
+        try { fields = TerrainPreset.Inputs(file, Application.streamingAssetsPath); }
+        catch (Exception ex)
+        {
+            Text hint = CreateText("Graph error", content, ex.Message, 11, MutedTextColor, TextAnchor.MiddleLeft);
+            SetPreferredHeight(hint.rectTransform, RowHeight);
+            return;
+        }
+        foreach (var field in fields)
+        {
+            RectTransform row = CreateRow(field.Name + " (" + field.Type + ")");
+            var values = terrain.GraphInputs;
+            var input = CreateInputField(row, values.Get(file, field) ?? field.Default, field.Default);
+            SetFlexibleWidth(input.GetComponent<RectTransform>(), 1f);
+            string displayed = input.text;
+            void Commit()
+            {
+                if (input.text == displayed) return;
+                if (input.text == field.Default || string.IsNullOrWhiteSpace(input.text))
+                    values.Set(file, field, null);
+                else if (field.TryParse(input.text, out _))
+                    values.Set(file, field, input.text);
+                displayed = input.text = values.Get(file, field) ?? field.Default;
+            }
+            input.onEndEdit.AddListener(_ => Commit());
+            pendingInputCommits.Add(Commit);
+            var reset = CreateButton("Reset input", row, "Reset", FieldColor, () =>
+            {
+                values.Set(file, field, null);
+                displayed = input.text = field.Default;
+            });
+            reset.gameObject.AddComponent<LayoutElement>().preferredWidth = 52;
+        }
+    }
+
+    private RectTransform CreateRow(FieldInfo field) => CreateRow(FormatFieldName(field.Name));
+
+    private RectTransform CreateRow(string title)
+    {
+        RectTransform row = CreateObject(title, content).GetComponent<RectTransform>();
         HorizontalLayoutGroup rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
         rowLayout.spacing = 8f;
         rowLayout.childControlWidth = true;
@@ -676,7 +755,7 @@ public sealed class TerrainRuntimeSettingsUI : MonoBehaviour
         rowLayout.childForceExpandHeight = true;
         SetPreferredHeight(row, RowHeight);
 
-        Text label = CreateText("Label", row, FormatFieldName(field.Name), 13, TextColor, TextAnchor.MiddleLeft);
+        Text label = CreateText("Label", row, title, 13, TextColor, TextAnchor.MiddleLeft);
         LayoutElement labelLayout = label.gameObject.AddComponent<LayoutElement>();
         labelLayout.preferredWidth = 155f;
         labelLayout.minWidth = 120f;

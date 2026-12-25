@@ -9,6 +9,8 @@
 /[Bb]uild/
 /[Bb]uilds/
 /[Ll]ogs/
+/StudyCaptures/
+/TimeCaptures/
 /[Uu]ser[Ss]ettings/
 *.log
 

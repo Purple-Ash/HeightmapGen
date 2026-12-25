@@ -194,7 +194,7 @@ static class Program
         void Near(double actual, double expected, string label) => Check.That(Math.Abs(actual - expected) < 1e-9, label + ": " + actual);
         void Add(TerrainGen terrain, float[] heights, int size, float spacing) => typeof(TerrainGen)
             .GetMethod("CollectTerrainStatistics", BindingFlags.Instance | BindingFlags.NonPublic)
-            .Invoke(terrain, new object[] { heights, size, spacing });
+            .Invoke(terrain, new object[] { heights, size, spacing, 1 });
 
         var flat = new TerrainGen(); Add(flat, new float[] { -4, -4, -4, -4 }, 2, 2);
         Near(flat.AverageHeight, -4, "negative flat mean"); Near(flat.MaximumSlope, 0, "flat slope");
@@ -216,6 +216,11 @@ static class Program
 
         var point = new TerrainGen(); Add(point, new float[] { 7 }, 1, 2);
         Near(point.AverageHeight, 7, "single sample mean"); Check.That(!point.HasSlopeStatistics, "single sample has no slope");
+
+        var interleaved = new TerrainGen();
+        typeof(TerrainGen).GetMethod("CollectTerrainStatistics", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(interleaved, new object[] { new float[] { 0, -1, 0, 1, 0, -1, 2, 1 }, 2, 2f, 2 });
+        Near(interleaved.AverageHeight, 1.0 / 3, "interleaved mean ignores ridge values");
     }
 
     static void Main()
@@ -227,7 +232,8 @@ static class Program
         foreach (bool dispose in new[] { false, true })
         {
             MonoBehaviour.DisposeOnStop = dispose;
-            foreach (var type in Enum.GetValues<TerrainGen.GeneratorType>())
+            // GraphPreset uses the real shared loader and is covered in NativeSmoke.
+            foreach (var type in Enum.GetValues<TerrainGen.GeneratorType>().Where(t => t != TerrainGen.GeneratorType.GraphPreset))
                 foreach (bool cache in new[] { false, true })
                     foreach (int workers in new[] { 0, 3 }) Snapshot(type, cache, workers);
             Restart(false); Restart(true); SlowCleanup(); BoundedQueueAndCancellation();

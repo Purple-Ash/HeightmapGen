@@ -1,0 +1,132 @@
+#if UNITY_EDITOR
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+// Shared rendering helpers for Research Capture. Rendering uses a separate
+// preview scene and never edits the user's scene.
+public static class TerrainStudyCapture
+{
+    internal static string Digest(byte[] bytes)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
+
+    internal static byte[] Floats(float[] data)
+    {
+        var bytes = new byte[checked(data.Length * sizeof(float))];
+        Buffer.BlockCopy(data, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    private static GameObject InScene(Scene scene, string name)
+    {
+        var obj = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave };
+        SceneManager.MoveGameObjectToScene(obj, scene);
+        return obj;
+    }
+
+    internal static void Check(bool valid, string message)
+    {
+        if (!valid) throw new InvalidDataException(message);
+    }
+
+    internal static void SetGeometry(Mesh mesh, float[] heights, int w, float spacingX, float spacingZ, float heightUnits)
+    {
+        int h = heights.Length / w;
+        var positions = new Vector3[heights.Length];
+        var triangles = new int[6 * (w - 1) * (h - 1)];
+        int t = 0;
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            int v = y * w + x;
+            positions[v] = new Vector3((x - (w - 1) * 0.5f) * spacingX, heights[v] * heightUnits,
+                                       (y - (h - 1) * 0.5f) * spacingZ);
+            if (x + 1 >= w || y + 1 >= h) continue;
+            triangles[t++] = v;
+            triangles[t++] = v + w;
+            triangles[t++] = v + 1;
+            triangles[t++] = v + 1;
+            triangles[t++] = v + w;
+            triangles[t++] = v + w + 1;
+        }
+        mesh.Clear();
+        mesh.vertices = positions;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+    }
+
+    // Off-screen URP camera used by Research Capture.
+    internal sealed class View : IDisposable
+    {
+        private readonly Scene scene = EditorSceneManager.NewPreviewScene();
+        private readonly RenderTexture target;
+        private readonly Texture2D readback;
+        private readonly UniversalRenderPipeline.SingleCameraRequest request;
+        public readonly Mesh Mesh;
+        public readonly MeshRenderer Renderer;
+        public readonly Camera Camera;
+
+        public View(int width, int height, float fov, float sunPitch, float sunYaw, float sunIntensity)
+        {
+            try
+            {
+                target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                readback = new Texture2D(width, height, TextureFormat.RGB24, false);
+                Mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                Camera = InScene(scene, "Study camera").AddComponent<Camera>();
+                Camera.enabled = false;
+                Camera.scene = scene;
+                Camera.allowHDR = Camera.allowMSAA = Camera.allowDynamicResolution = false;
+                Camera.clearFlags = CameraClearFlags.SolidColor;
+                Camera.backgroundColor = new Color(0.62f, 0.74f, 0.85f);
+                Camera.fieldOfView = fov;
+                Camera.aspect = (float)width / height;
+                var sun = InScene(scene, "Sun").AddComponent<Light>();
+                sun.type = LightType.Directional;
+                sun.shadows = LightShadows.Soft;
+                sun.intensity = sunIntensity;
+                sun.transform.rotation = Quaternion.Euler(sunPitch, sunYaw, 0);
+                var terrain = InScene(scene, "Terrain");
+                terrain.AddComponent<MeshFilter>().sharedMesh = Mesh;
+                Renderer = terrain.AddComponent<MeshRenderer>();
+                request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
+                Check(RenderPipeline.SupportsRenderRequest(Camera, request), "Select the PC URP renderer for study capture");
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public byte[] RenderPng()
+        {
+            var previous = RenderTexture.active;
+            try
+            {
+                for (int pass = 0; pass < 2; pass++) RenderPipeline.SubmitRenderRequest(Camera, request);
+                RenderTexture.active = target;
+                readback.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+            }
+            finally { RenderTexture.active = previous; }
+            var pixels = readback.GetPixels32();
+            for (int pixel = 1; pixel < pixels.Length; pixel += 101)
+                if (!pixels[pixel].Equals(pixels[0])) return readback.EncodeToPNG();
+            throw new InvalidDataException("Empty study view. Check camera and shader.");
+        }
+
+        public void Dispose()
+        {
+            EditorSceneManager.ClosePreviewScene(scene);
+            Object.DestroyImmediate(Mesh);
+            Object.DestroyImmediate(readback);
+            Object.DestroyImmediate(target);
+        }
+    }
+}
+#endif
