@@ -178,8 +178,7 @@ void HydraulicErosionGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* b
 			paddedHeightmap[pos.x * paddedHeight + pos.y] = baseGenerator->getPoint(samplePos, true);
 		}
 	}
-	if (baseGenerator->getSettings().amplitude != 1.0f) {
-		float baseAmplitude = baseGenerator->getSettings().amplitude;
+	if (const float baseAmplitude = baseGenerator->heightAmplitude(); baseAmplitude != 1.0f) {
 		for (auto& height : paddedHeightmap) {
 			height /= baseAmplitude;
 		}

@@ -18,10 +18,9 @@ Data chunk(Generator generator, int x, int y) {
 void sharedEdges(const Data& left, const Data& right, int stride) {
 	for (int y = 0; y < resolution; ++y)
 		for (int c = 0; c < stride; ++c)
-			EXPECT_FLOAT_EQ(left[(size_t(resolution - 1) * resolution + y) * stride + c],
-				right[y * stride + c]);
+			EXPECT_FLOAT_EQ(left[(size_t(resolution - 1) * resolution + y) * stride + c], right[y * stride + c]);
 }
-}
+} // namespace
 
 TEST(ScalarGraph, WarpAndGrenierAreSeededSeamlessAndOrderIndependent) {
 	Context ctx = createContext(3);
@@ -76,7 +75,8 @@ TEST(ScalarGraph, WarpAndGrenierAreSeededSeamlessAndOrderIndependent) {
 	const Data center = chunk(terrain, 0, 0);
 	const Data right = chunk(terrain, 1, 0);
 	sharedEdges(center, right, 2);
-	for (float value : center) EXPECT_TRUE(std::isfinite(value));
+	for (float value : center)
+		EXPECT_TRUE(std::isfinite(value));
 	clearAllCache(terrain);
 	EXPECT_EQ(center, chunk(terrain, 0, 0));
 	EXPECT_EQ(right, chunk(terrain, 1, 0));
@@ -120,8 +120,7 @@ TEST(ScalarGraph, ZeroWarpReproducesSourceAndInvalidInputsAreRejected) {
 	CombineSettings combine{base, coordinates, nullptr, 2, 0.25f};
 	Generator mixed = createCombineGenerator(ctx, common, combine);
 	ASSERT_NE(mixed, nullptr);
-	EXPECT_NEAR(getPoint(mixed, 4, -7),
-		0.75f * getPoint(base, 4, -7) + 0.25f * getPoint(coordinates, 4, -7), 1e-6f);
+	EXPECT_NEAR(getPoint(mixed, 4, -7), 0.75f * getPoint(base, 4, -7) + 0.25f * getPoint(coordinates, 4, -7), 1e-6f);
 	warp.strengthX = NAN;
 	EXPECT_EQ(createDomainWarpGenerator(ctx, common, warp), nullptr);
 	GrenierSettings invalid{};
@@ -133,5 +132,56 @@ TEST(ScalarGraph, ZeroWarpReproducesSourceAndInvalidInputsAreRejected) {
 	destroyGenerator(coordinates);
 	destroyGenerator(identity);
 	destroyGenerator(base);
+	destroyContext(ctx);
+}
+
+// Moving or copying heights must not change how a later filter normalizes them.
+TEST(ScalarGraph, FiltersNormalizeHeightsThatPassThroughAnotherNode) {
+	Context ctx = createContext(0);
+	CommonSettings common{42, 0.025f, 10.0f, resolution, false};
+	Generator base = createScalarNoiseGenerator(ctx, common, {});
+	ASSERT_NE(base, nullptr);
+	common.amplitude = 1.0f;
+	Generator warped = createDomainWarpGenerator(ctx, common, {base});
+	Generator selected = createTerrainComponent(ctx, common, {TerrainOp::Select, {warped}});
+	Generator filters[3][4]{};
+	const Generator sources[] = {base, warped, selected};
+	for (int i = 0; i < 3; ++i) {
+		ErosionFilterSettings erosion{};
+		erosion.baseGeneratorImpl = sources[i];
+		HydraulicErosionSettings hydraulic{};
+		hydraulic.baseGeneratorImpl = sources[i];
+		filters[i][0] = createErosionFilterGenerator(ctx, common, erosion);
+		filters[i][1] = createGrenierGenerator(ctx, common, {sources[i]});
+		filters[i][2] = createTerrainComponent(ctx, common, {TerrainOp::Surface, {sources[i]}});
+		filters[i][3] = createHydraulicErosionGenerator(ctx, common, hydraulic);
+	}
+	for (int filter = 0; filter < 4; ++filter) {
+		SCOPED_TRACE(filter);
+		ASSERT_NE(filters[0][filter], nullptr);
+		const Data direct = chunk(filters[0][filter], 0, 0);
+		EXPECT_LT(*std::max_element(direct.begin(), direct.end()), 2.0f);
+		EXPECT_EQ(direct, chunk(filters[1][filter], 0, 0));
+		EXPECT_EQ(direct, chunk(filters[2][filter], 0, 0));
+	}
+	destroyContext(ctx);
+}
+
+// Chunks share source samples between points. Points read them one by one.
+TEST(ScalarGraph, GrenierChunksMatchPointReads) {
+	Context ctx = createContext(0);
+	CommonSettings common{7, 0.025f, 2.0f, resolution, false, HG_LAYER_RIDGE_MAP};
+	Generator base = createScalarNoiseGenerator(ctx, common, {});
+	Generator grenier = createGrenierGenerator(ctx, common, {base});
+	ASSERT_NE(grenier, nullptr);
+	const Data values = chunk(grenier, -1, 2);
+	for (int x = 0; x < resolution; ++x)
+		for (int y = 0; y < resolution; ++y) {
+			float point[2];
+			getPointData(grenier, x - (resolution - 1), y + 2 * (resolution - 1), point);
+			const size_t pixel = size_t(x * resolution + y) * 2;
+			ASSERT_EQ(values[pixel], point[0]);
+			ASSERT_EQ(values[pixel + 1], point[1]);
+		}
 	destroyContext(ctx);
 }

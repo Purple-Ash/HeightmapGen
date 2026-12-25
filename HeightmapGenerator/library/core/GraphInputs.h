@@ -3,50 +3,22 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 // Neighbor lookups stop at the edge of the 32-bit world.
-inline int32_t clampedCoordinate(int64_t value) {
-	return int32_t(std::clamp<int64_t>(value, INT32_MIN, INT32_MAX));
-}
+inline int32_t clampedCoordinate(int64_t value) { return int32_t(std::clamp<int64_t>(value, INT32_MIN, INT32_MAX)); }
 
 inline Vec2Int offsetPoint(Vec2Int pos, int64_t dx, int64_t dy) {
 	return {clampedCoordinate(pos.x + dx), clampedCoordinate(pos.y + dy)};
 }
 
-// Heights one sample away on each axis, for central differences.
-struct Neighbors {
-	float right, left, up, down;
-};
-inline Neighbors sampleNeighbors(GeneratorImpl& source, Vec2Int pos) {
-	return {source.getPoint(offsetPoint(pos, 1, 0), true), source.getPoint(offsetPoint(pos, -1, 0), true),
-		source.getPoint(offsetPoint(pos, 0, 1), true), source.getPoint(offsetPoint(pos, 0, -1), true)};
-}
-
-// Slopes of amplitude-normalized heights per scaled world unit. The erosion
-// filter subtracts in single precision, the ravines in double. Terrain depends
-// on each rounding, so keep both.
-struct Slope {
-	double x, y;
-};
-inline Slope erosionSlope(const Neighbors& n, double amplitude, double scale) {
-	const double inverse = 1.0 / (2.0 * amplitude * scale);
-	return {(n.right - n.left) * inverse, (n.up - n.down) * inverse};
-}
-inline Slope ravineSlope(const Neighbors& n, double amplitude, double scale) {
-	return {(double(n.right) - n.left) / (2.0 * amplitude) / scale,
-		(double(n.up) - n.down) / (2.0 * amplitude) / scale};
-}
-
-// Constructors validate their settings and inputs. Invalid ones become a null handle.
-template <class Impl, class Settings>
-Generator createGenerator(Context ctx, const CommonSettings& common, const Settings& settings) {
-	if (!ctx) return nullptr;
-	try {
-		return ctx->registerGenerator(std::make_shared<Impl>(ctx, common, settings));
-	} catch (const std::exception&) {
-		return nullptr;
-	}
+// First sample of a chunk, or nothing when the chunk leaves the 32-bit world.
+inline std::optional<Vec2Int> chunkOrigin(Vec2Int chunk, int32_t resolution) {
+	const int64_t stride = std::max(resolution - 1, 1);
+	const int64_t x = chunk.x * stride, y = chunk.y * stride;
+	if (std::min(x, y) < INT32_MIN || std::max(x, y) + resolution - 1 > INT32_MAX) return std::nullopt;
+	return Vec2Int{int32_t(x), int32_t(y)};
 }
 
 // Optional inputs may be null. Every connected input must belong to this context.

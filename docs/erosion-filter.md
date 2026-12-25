@@ -14,7 +14,7 @@ A chunk resolution of at least **65** is a useful starting point.
 The filter scale is measured in the scaled terrain coordinate system, so
 increasing it makes wider gullies. The source height is normalized by its
 generator amplitude before filtering; the final height is multiplied by the
-output amplitude. The ridge map is dimensionless and ignores output amplitude.
+output amplitude. A domain warp counts with the amplitude of its own source. The ridge map is dimensionless and ignores output amplitude.
 
 Native callers can wrap any existing point-sampleable generator:
 

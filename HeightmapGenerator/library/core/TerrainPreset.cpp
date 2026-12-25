@@ -1,5 +1,6 @@
 #include "HeightmapGenAPI.h"
 #include "Generators.h"
+#include "Helpers.h"
 #include "TerrainComponentLayout.h"
 #include "TerrainMath.h"
 #include <functional>
@@ -29,8 +30,7 @@ void require(bool ok, const string& message) {
 	if (!ok) throw std::invalid_argument(message);
 }
 
-template<class T, class F>
-T checked(char* error, int size, F action) noexcept {
+template <class T, class F> T checked(char* error, int size, F action) noexcept {
 	if (error && size > 0) *error = 0;
 	try {
 		return action();
@@ -50,8 +50,8 @@ int chunkLimit(int resolution) {
 }
 
 int integer(const Json& value, const string& name, int min = INT32_MIN, int max = INT32_MAX) {
-	require(value.is_number() && value >= min && value <= max &&
-		std::trunc(value.get<double>()) == value.get<double>(), "Invalid integer: " + name);
+	require(value.is_number() && value >= min && value <= max && std::trunc(value.get<double>()) == value.get<double>(),
+		"Invalid integer: " + name);
 	return value.get<int>();
 }
 
@@ -59,12 +59,11 @@ int integer(const Json& value, const string& name, int min = INT32_MIN, int max 
 // Keep integers out of floating-point buffers, including during seed mixing.
 Json scalar(const Json& value, const string& type) {
 	if (type == "int") {
-		require(value.is_number_integer() && (!value.is_number_unsigned() ||
-			value.get<uint64_t>() <= INT64_MAX), "Expected signed 64-bit scalar");
+		require(value.is_number_integer() && (!value.is_number_unsigned() || value.get<uint64_t>() <= INT64_MAX),
+			"Expected signed 64-bit scalar");
 		return value.get<int64_t>();
 	}
-	require(type == "float" && value.is_number() && std::isfinite(value.get<float>()),
-		"Expected finite float scalar");
+	require(type == "float" && value.is_number() && std::isfinite(value.get<float>()), "Expected finite float scalar");
 	return value.get<double>();
 }
 
@@ -113,8 +112,9 @@ void resolveScalars(Json& graph) {
 		require(!id.empty() && nodes.emplace(id, &n).second && schema().contains(type),
 			id + ": unknown type or duplicate id");
 		if (type == "input" || type == "scalar_math") {
-			require(graph.at("output") != id && n.value("inputs", Json::object()).empty() &&
-				n.value("ports", Json::object()).empty(), id + ": expected scalar connections only");
+			require(graph.at("output") != id && n.value("inputs", Json::object()).empty()
+						&& n.value("ports", Json::object()).empty(),
+				id + ": expected scalar connections only");
 		}
 		if (type != "input") continue;
 		require(!hasInput && n.at("fields").is_array(), "Use a single Input block");
@@ -122,8 +122,8 @@ void resolveScalars(Json& graph) {
 		for (const auto& f : n.at("fields")) {
 			const string name = f.at("name"), kind = f.at("type");
 			auto fallback = scalar(f.at("default"), kind);
-			require(!name.empty() && values.emplace(std::make_pair(id, name),
-				f.contains("value") ? scalar(f.at("value"), kind) : fallback).second,
+			auto value = f.contains("value") ? scalar(f.at("value"), kind) : fallback;
+			require(!name.empty() && values.try_emplace({id, name}, std::move(value)).second,
 				"Invalid or duplicate input " + name);
 		}
 	}
@@ -149,17 +149,19 @@ void resolveScalars(Json& graph) {
 			require(nodes.count(parent), "Missing scalar node " + parent);
 			self(self, parent);
 			auto it = values.find({parent, pin});
-			require(it != values.end() && it->second.is_number_integer() ==
-				(math ? kind == "int" : def.is_number_integer()), id + ": wrong scalar type for " + key);
+			require(it != values.end()
+						&& it->second.is_number_integer() == (math ? kind == "int" : def.is_number_integer()),
+				id + ": wrong scalar type for " + key);
 			params[key] = it->second;
 		}
 		if (math) {
 			auto arg = [&](const char* key) { return scalar(params.value(key, defaults.at(key)), kind); };
-			values[{id, "result"}] = absolute ? absoluteScalar(arg("a"))
-				: calculate(params.value("operation", "add"), arg("a"), arg("b"));
+			values[{id, "result"}] =
+				absolute ? absoluteScalar(arg("a")) : calculate(params.value("operation", "add"), arg("a"), arg("b"));
 			// Scalar nodes have no terrain sockets and never reach the factory.
 			n["params"] = Json::object();
-		} else if (!links.empty()) n["params"] = std::move(params);
+		} else if (!links.empty())
+			n["params"] = std::move(params);
 		active.erase(id);
 		done.insert(id);
 	};
@@ -173,9 +175,8 @@ Json parse(const char* text) {
 		require(depth < 64, "JSON nesting too deep");
 		return true;
 	});
-	require(graph.is_object() && graph.contains("version") && graph.contains("nodes")
-		&& graph.at("nodes").is_array() && graph.at("nodes").size() <= 2048 &&
-		graph.contains("output") && graph.at("output").is_string(),
+	require(graph.is_object() && graph.contains("version") && graph.contains("nodes") && graph.at("nodes").is_array()
+				&& graph.at("nodes").size() <= 2048 && graph.contains("output") && graph.at("output").is_string(),
 		"Expected a saved terrain graph (not PNG export metadata)");
 	integer(graph.at("version"), "version", 1, 2);
 	resolveScalars(graph);
@@ -326,9 +327,9 @@ class Builder {
 			visit(key, depth + 1);
 			const auto& parent = nodes.at(key);
 			if (parent.chunk) {
-				require(schema().at(n.kind).value("chunkMath", false) ||
-					(n.kind == "output" && pin == "source" && !n.links.contains("ridge")) ||
-					(n.kind == "blender" && !parent.blended),
+				require(schema().at(n.kind).value("chunkMath", false)
+							|| (n.kind == "output" && pin == "source" && !n.links.contains("ridge"))
+							|| (n.kind == "blender" && !parent.blended),
 					id + ": expected chunk math, a single Blender or height-only Output");
 				n.chunk = true;
 				n.blended |= parent.blended;
@@ -359,9 +360,7 @@ class Builder {
 		return result;
 	}
 
-	bool showsRidge(const Node& n) const {
-		return n.kind == "output" && ridge && n.links.contains("ridge");
-	}
+	bool showsRidge(const Node& n) const { return n.kind == "output" && ridge && n.links.contains("ridge"); }
 
 	bool passthrough(const Node& n) const {
 		return n.kind == "output" && !showsRidge(n) && (!n.ports.contains("source") || n.chunk);
@@ -390,8 +389,10 @@ class Builder {
 	Generator component(const Node& n, const CommonSettings& c) {
 		const auto& spec = schema().at(n.kind);
 		TerrainComponentSettings op{};
-		if (n.kind == "output") op.operation = showsRidge(n) ? TerrainOp::Pack : TerrainOp::Select;
-		else op.operation = TerrainOp(spec.at("op").get<int>());
+		if (n.kind == "output")
+			op.operation = showsRidge(n) ? TerrainOp::Pack : TerrainOp::Select;
+		else
+			op.operation = TerrainOp(spec.at("op").get<int>());
 		const auto& layout = terrainComponent::layouts[size_t(op.operation)];
 
 		// Sockets are wired by position. An Output without a ridge only uses its first pin.
@@ -430,21 +431,21 @@ class Builder {
 
 	Generator scalarNoise(const Node& n, const CommonSettings& c) {
 		const auto& p = n.params;
-		return createScalarNoiseGenerator(ctx, c,
-			{p.at("octaves"), p.at("lacunarity"), p.at("persistence"), p.at("signed")});
+		return createScalarNoiseGenerator(
+			ctx, c, {p.at("octaves"), p.at("lacunarity"), p.at("persistence"), p.at("signed")});
 	}
 
 	Generator musgrave(const Node& n, const CommonSettings& c) {
 		const auto& p = n.params;
 		return createMusgraveGenerator(ctx, c,
-			{p.at("octaves"), p.at("lacunarity"), p.at("hurst"), p.at("offset"), p.at("gain"),
-			 p.at("distortion"), input(n, "warp_x"), input(n, "warp_y")});
+			{p.at("octaves"), p.at("lacunarity"), p.at("hurst"), p.at("offset"), p.at("gain"), p.at("distortion"),
+				input(n, "warp_x"), input(n, "warp_y")});
 	}
 
 	Generator domainWarp(const Node& n, const CommonSettings& c) {
 		return createDomainWarpGenerator(ctx, c,
-			{input(n, "source"), input(n, "warp_x"), input(n, "warp_y"),
-			 n.params.at("strength_x"), n.params.at("strength_y")});
+			{input(n, "source"), input(n, "warp_x"), input(n, "warp_y"), n.params.at("strength_x"),
+				n.params.at("strength_y")});
 	}
 
 	Generator gradient(const Node& n, const CommonSettings& c) {
@@ -464,20 +465,20 @@ class Builder {
 	}
 
 	Generator combine(const Node& n, const CommonSettings& c) {
-		const auto& kind = n.params.at("operation");
-		require(kind == "mix" || kind == "add" || kind == "multiply", "Invalid combine operation");
-		return createCombineGenerator(ctx, c,
-			{input(n, "first"), input(n, "second"), input(n, "mask"),
-			 kind == "add" ? 0 : kind == "multiply" ? 1 : 2, n.params.at("factor")});
+		const auto name = n.params.at("operation").get<string>();
+		require(name == "add" || name == "multiply" || name == "mix", "Invalid combine operation");
+		const int operation = name == "add" ? 0 : name == "multiply" ? 1 : 2; // CombineSettings::operation
+		return createCombineGenerator(
+			ctx, c, {input(n, "first"), input(n, "second"), input(n, "mask"), operation, n.params.at("factor")});
 	}
 
 	Generator grenier(const Node& n, const CommonSettings& c) {
 		const auto& p = n.params;
 		return createGrenierGenerator(ctx, c,
 			{input(n, "source"), input(n, "slope_x"), input(n, "slope_y"), input(n, "amplitude_mask"),
-			 p.at("frequency"), p.at("ravine_amplitude"), p.at("second_frequency_ratio"),
-			 p.at("second_amplitude_ratio"), p.at("rounding"), p.at("crest_amplitude"), p.at("crest_octaves"),
-			 p.at("second_level"), p.at("radial_attenuation")});
+				p.at("frequency"), p.at("ravine_amplitude"), p.at("second_frequency_ratio"),
+				p.at("second_amplitude_ratio"), p.at("rounding"), p.at("crest_amplitude"), p.at("crest_octaves"),
+				p.at("second_level"), p.at("radial_attenuation")});
 	}
 
 	Generator erosionFilter(const Node& n, const CommonSettings& c) {
@@ -499,7 +500,7 @@ class Builder {
 		const auto& p = n.params;
 		HydraulicErosionSettings s{};
 		s.baseGeneratorImpl = input(n, "source");
-		require(s.baseGeneratorImpl->getSettings().amplitude > 0, "Hydraulic source amplitude must be positive");
+		require(s.baseGeneratorImpl->heightAmplitude() > 0, "Hydraulic source amplitude must be positive");
 		s.seed = integer(p.at("seed"), "seed");
 		s.erosionRadius = integer(p.at("erosion_radius"), "erosion_radius", 1, 256);
 		s.padding = integer(p.at("padding"), "padding", 0, 4096);
@@ -517,7 +518,8 @@ class Builder {
 		s.initialWaterVolume = p.at("initial_water_volume");
 		for (float v : {s.inertia, s.erodeSpeed, s.depositSpeed, s.evaporateSpeed})
 			require(v >= 0 && v <= 1, "Hydraulic rates must be between 0 and 1");
-		for (float v : {s.sedimentCapacityFactor, s.minSedimentCapacity, s.gravity, s.initialSpeed, s.initialWaterVolume})
+		for (float v :
+			{s.sedimentCapacityFactor, s.minSedimentCapacity, s.gravity, s.initialSpeed, s.initialWaterVolume})
 			require(v >= 0, "Hydraulic parameters must be nonnegative");
 		return createHydraulicErosionGenerator(ctx, c, s);
 	}
@@ -527,9 +529,9 @@ class Builder {
 		namespace fs = std::filesystem;
 		const auto file = n.params.at("model").get<string>();
 		require(modelDirectory && *modelDirectory && !file.empty() && file.find_first_of("/\\:") == string::npos
-			&& file.find('\0') == string::npos && fs::u8path(file).extension() == ".onnx",
+					&& file.find('\0') == string::npos && pathFromUtf8(file).extension() == ".onnx",
 			"Choose a .onnx filename in StreamingAssets");
-		const auto path = fs::u8path(modelDirectory) / fs::u8path(file);
+		const auto path = pathFromUtf8(modelDirectory) / pathFromUtf8(file);
 		require(fs::is_regular_file(path), "Missing model in StreamingAssets: " + file);
 		const auto bytes = path.u8string();
 		return string(bytes.begin(), bytes.end());
@@ -544,8 +546,8 @@ class Builder {
 
 	Generator modelErosion(const Node& n, const CommonSettings& c) {
 		const auto path = modelPath(n);
-		return ctx->registerGenerator(std::make_shared<ModelErosionGeneratorImpl>(ctx, c,
-			ModelErosionSettings{input(n, "source"), path.c_str()}));
+		return ctx->registerGenerator(std::make_shared<ModelErosionGeneratorImpl>(
+			ctx, c, ModelErosionSettings{input(n, "source"), path.c_str()}));
 	}
 
 	// Every node type that is not a component. Those are listed in terrainComponent::layouts.
@@ -603,10 +605,12 @@ public:
 				auto& def = n.params.at(key);
 				if (key == "seed" && k != "hydraulic_erosion")
 					require(val.is_number_integer(), "Invalid seed: " + label);
-				else if (def.is_number_integer()) integer(val, label);
+				else if (def.is_number_integer())
+					integer(val, label);
 				else if (def.is_number_float())
 					require(val.is_number() && std::isfinite(val.get<float>()), "Invalid number: " + label);
-				else require(def.type() == val.type(), "Invalid type: " + label);
+				else
+					require(def.type() == val.type(), "Invalid type: " + label);
 				def = val;
 			}
 		}
@@ -614,13 +618,16 @@ public:
 		for (const auto& [id, n] : nodes) {
 			const auto& allowed = schema().at(n.kind).at("inputs");
 			for (const auto& [pin, wire] : n.links.items()) {
-				require(std::find(allowed.begin(), allowed.end(), pin) != allowed.end()
-					&& wire.is_string() && nodes.count(wire.get<string>()), id + ": invalid input " + pin);
+				require(std::find(allowed.begin(), allowed.end(), pin) != allowed.end() && wire.is_string()
+							&& nodes.count(wire.get<string>()),
+					id + ": invalid input " + pin);
 				const auto& parent = nodes.at(wire.get<string>());
 				const auto& spec = schema().at(parent.kind);
 				const auto& names = spec.at("outputs");
-				require(!names.empty() && (!n.ports.contains(pin) ||
-					std::find(names.begin(), names.end(), n.ports.at(pin)) != names.end()), id + ": invalid socket " + pin);
+				require(!names.empty()
+							&& (!n.ports.contains(pin)
+								|| std::find(names.begin(), names.end(), n.ports.at(pin)) != names.end()),
+					id + ": invalid socket " + pin);
 			}
 			for (const auto& [pin, port] : n.ports.items())
 				require(n.links.contains(pin) && port.is_string(), id + ": disconnected socket " + pin);
@@ -631,9 +638,8 @@ public:
 		for (const auto& id : order) {
 			auto& n = nodes.at(id);
 			const auto& p = n.params;
-			CommonSettings common{p.value("seed", uint64_t{}), p.value("scale", 1.f),
-				p.value("amplitude", 1.f), resolution, cacheable && id == root,
-				(ridge || n.needsRidge) ? HG_LAYER_RIDGE_MAP : 0u};
+			CommonSettings common{p.value("seed", uint64_t{}), p.value("scale", 1.f), p.value("amplitude", 1.f),
+				resolution, cacheable && id == root, (ridge || n.needsRidge) ? HG_LAYER_RIDGE_MAP : 0u};
 			try {
 				n.handle = create(n, common);
 				require(n.handle != nullptr, "Generator rejected settings or sockets");
@@ -662,7 +668,8 @@ HG_API bool readTerrainPresetGrid(const char* text, TerrainPresetGrid* grid, cha
 			int(e.value("ridge", false))};
 		// Math may follow Blender. Inspect the active height branches only.
 		std::map<string, const Json*> nodes;
-		for (const auto& node : graph.at("nodes")) nodes.emplace(node.at("id").get<string>(), &node);
+		for (const auto& node : graph.at("nodes"))
+			nodes.emplace(node.at("id").get<string>(), &node);
 		std::vector<string> pending{graph.at("output").get<string>()};
 		std::set<string> seen;
 		while (!pending.empty()) {
@@ -676,7 +683,8 @@ HG_API bool readTerrainPresetGrid(const char* text, TerrainPresetGrid* grid, cha
 				const int radius = p.value("blending_radius", defaults.at("blending_radius").get<int>());
 				const int depth = p.value("edge_sampling_radius", defaults.at("edge_sampling_radius").get<int>());
 				if (grid->blendRadius && (grid->blendRadius != radius || grid->samplingRadius != depth)) {
-					grid->blendRadius = -1; // Interactive preview is valid, study policy is inconsistent.
+					grid->blendRadius =
+						HG_MIXED_BLEND_RADII; // Interactive preview is valid, study policy is inconsistent.
 					break;
 				}
 				grid->blendRadius = radius;
@@ -684,11 +692,12 @@ HG_API bool readTerrainPresetGrid(const char* text, TerrainPresetGrid* grid, cha
 			} else if (node.at("type") == "output") {
 				pending.push_back(node.at("inputs").at("source").get<string>());
 			} else if (node.contains("inputs")) {
-				for (const auto& source : node.at("inputs")) pending.push_back(source.get<string>());
+				for (const auto& source : node.at("inputs"))
+					pending.push_back(source.get<string>());
 			}
 		}
-		require(int64_t(grid->chunksX) * grid->chunksY * r * r <= 100000000 &&
-			grid->startX + grid->chunksX <= maxOffset && grid->startY + grid->chunksY <= maxOffset,
+		require(int64_t(grid->chunksX) * grid->chunksY * r * r <= 100000000 && grid->startX + grid->chunksX <= maxOffset
+					&& grid->startY + grid->chunksY <= maxOffset,
 			"Preset grid too large or outside world bounds");
 		return true;
 	});
@@ -696,13 +705,12 @@ HG_API bool readTerrainPresetGrid(const char* text, TerrainPresetGrid* grid, cha
 
 HG_API Generator createTerrainPreset(Context ctx, const char* text, const char* directory, int32_t resolution,
 	bool ridge, bool cacheable, char* error, int32_t capacity) {
-	return checked<Generator>(error, capacity, [&] {
-		return Builder(ctx, directory, resolution, ridge, cacheable).build(parse(text));
-	});
+	return checked<Generator>(
+		error, capacity, [&] { return Builder(ctx, directory, resolution, ridge, cacheable).build(parse(text)); });
 }
 
-HG_API bool readTerrainPresetChunk(Generator output, int32_t x, int32_t y, float* buffer, int32_t length,
-	char* error, int32_t capacity) {
+HG_API bool readTerrainPresetChunk(
+	Generator output, int32_t x, int32_t y, float* buffer, int32_t length, char* error, int32_t capacity) {
 	return checked<bool>(error, capacity, [&] {
 		require(output && buffer, "Missing preset or buffer");
 		const auto r = output->getSettings().resolution;
@@ -711,7 +719,8 @@ HG_API bool readTerrainPresetChunk(Generator output, int32_t x, int32_t y, float
 		require(x >= -limit && x <= limit && y >= -limit && y <= limit, "Coordinates outside world bounds");
 		output->getChunk({x, y}, buffer);
 		require(std::all_of(buffer, buffer + length, [](float v) { return std::isfinite(v); }),
-			"Generator returned non-finite terrain data");
+			"Generator returned non-finite terrain data. A power node returns it for a negative height with a "
+			"fractional exponent, or for zero with a negative one");
 		return true;
 	});
 }

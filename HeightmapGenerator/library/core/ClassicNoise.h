@@ -4,11 +4,14 @@
 // Classic cubic Perlin noise with seed-local tables.
 class ClassicNoise {
 public:
-	struct Point { double x, y, z; };
+	struct Point {
+		double x, y, z;
+	};
 	explicit ClassicNoise(uint64_t seed);
 	double noise(Point point) const;
 	// Musgrave's VecNoise: three fields sampled at decorrelated offsets.
 	Point vectorNoise(Point point) const;
+
 private:
 	std::array<uint8_t, 256> permutation{};
 	std::array<Point, 256> gradients{};
@@ -37,9 +40,7 @@ inline ClassicNoise::ClassicNoise(uint64_t seed) {
 inline double ClassicNoise::noise(Point p) const {
 	// With the classic 256-cell period only the low eight bits matter.
 	// Very large external displacements can exceed the range of int64_t.
-	auto cell = [](double base) {
-		return std::abs(base) < 0x1p63 ? int(uint8_t(int64_t(base))) : 0;
-	};
+	auto cell = [](double base) { return std::abs(base) < 0x1p63 ? int(uint8_t(int64_t(base))) : 0; };
 	const double x = std::floor(p.x), y = std::floor(p.y), z = std::floor(p.z);
 	const int ix = cell(x), iy = cell(y), iz = cell(z);
 	const double u = p.x - x, v = p.y - y, w = p.z - z;
@@ -50,16 +51,13 @@ inline double ClassicNoise::noise(Point p) const {
 		const Point& a = gradients[(xy + iz) & 255];
 		const Point& b = gradients[(xy + iz + 1) & 255];
 		const double horizontal = u - dx, vertical = v - dy;
-		return lerp(a.x * horizontal + a.y * vertical + a.z * w,
-			b.x * horizontal + b.y * vertical + b.z * (w - 1.0), tz);
+		return lerp(
+			a.x * horizontal + a.y * vertical + a.z * w, b.x * horizontal + b.y * vertical + b.z * (w - 1.0), tz);
 	};
 	return lerp(lerp(column(0, 0), column(1, 0), tx), lerp(column(0, 1), column(1, 1), tx), ty);
 }
 
 inline ClassicNoise::Point ClassicNoise::vectorNoise(Point p) const {
-	auto component = [&](double offset) {
-		return noise({p.x + 0.5 + offset, p.y + 0.5 + offset, p.z + 0.5 + offset});
-	};
+	auto component = [&](double offset) { return noise({p.x + 0.5 + offset, p.y + 0.5 + offset, p.z + 0.5 + offset}); };
 	return {component(0.0), component(3.33), component(7.77)};
 }
-

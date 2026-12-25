@@ -1,6 +1,6 @@
 #include "HeightmapGenAPI.h"
 #include "HeightmapGenContext.h"
-#include "GraphInputs.h"
+#include "Generators.h"
 #include <algorithm>
 #include <filesystem>
 
@@ -20,28 +20,23 @@ HG_API void destroyContext(Context ctx) {
 }
 
 HG_API Generator createCoordinateGenerator(Context ctx, CommonSettings commonSettings) {
-	if (!ctx) return nullptr;
-	return ctx->registerGenerator(std::make_shared<CoordinateGeneratorImpl>(ctx, commonSettings));
+	return createGenerator<CoordinateGeneratorImpl>(ctx, commonSettings);
 }
 
 HG_API Generator createWhiteNoiseGenerator(Context ctx, CommonSettings commonSettings) {
-	if (!ctx) return nullptr;
-	return ctx->registerGenerator(std::make_shared<WhiteNoiseGeneratorImpl>(ctx, commonSettings));
+	return createGenerator<WhiteNoiseGeneratorImpl>(ctx, commonSettings);
 }
 
 HG_API Generator createVoronoiGenerator(Context ctx, CommonSettings commonSettings) {
-	if (!ctx) return nullptr;
-	return ctx->registerGenerator(std::make_shared<VoronoiGeneratorImpl>(ctx, commonSettings));
+	return createGenerator<VoronoiGeneratorImpl>(ctx, commonSettings);
 }
 
 HG_API Generator createPerlinGenerator(Context ctx, CommonSettings commonSettings) {
-	if (!ctx) return nullptr;
-	return ctx->registerGenerator(std::make_shared<PerlinGeneratorImpl>(ctx, commonSettings));
+	return createGenerator<PerlinGeneratorImpl>(ctx, commonSettings);
 }
 
 HG_API Generator createBrownianPerlinGenerator(Context ctx, CommonSettings commonSettings) {
-	if (!ctx) return nullptr;
-	return ctx->registerGenerator(std::make_shared<BrownianPerlinGeneratorImpl>(ctx, commonSettings));
+	return createGenerator<BrownianPerlinGeneratorImpl>(ctx, commonSettings);
 }
 
 HG_API Generator createHydraulicErosionGenerator(Context ctx, CommonSettings commonSettings, HydraulicErosionSettings erosionSettings) {

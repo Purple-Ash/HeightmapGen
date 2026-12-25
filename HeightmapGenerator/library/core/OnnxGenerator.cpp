@@ -1,4 +1,5 @@
 #include "Generators.h"
+#include "Helpers.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -58,7 +59,7 @@ Ort::SessionOptions makeSessionOptions() {
 
 OnnxGeneratorImpl::OnnxGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const char* modelPath)
 	: GeneratorImpl(ctx, commonSettings),
-	  session(runtimeEnvironment(), std::filesystem::u8path(modelPath).c_str(), makeSessionOptions()),
+	  session(runtimeEnvironment(), pathFromUtf8(modelPath).c_str(), makeSessionOptions()),
 	  memoryInfo(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)),
 	  ioBinding(session),
 	  inputLayerName(session.GetInputNameAllocated(0, allocator)),
@@ -84,7 +85,7 @@ OnnxGeneratorImpl::OnnxGeneratorImpl(ContextImpl* ctx, const CommonSettings& com
 
 bool OnnxGeneratorImpl::queryModelRequirements(const char* modelPath, GeneratorRequirements* outRequirements) {
 	try {
-		Ort::Session session(runtimeEnvironment(), std::filesystem::u8path(modelPath).c_str(), makeSessionOptions());
+		Ort::Session session(runtimeEnvironment(), pathFromUtf8(modelPath).c_str(), makeSessionOptions());
 		checkedShape(session, false);
         const auto outputShape = checkedShape(session, true);
 		outRequirements->resolution = static_cast<int32_t>(outputShape[2]);

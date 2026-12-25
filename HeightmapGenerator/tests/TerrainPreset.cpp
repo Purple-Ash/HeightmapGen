@@ -38,7 +38,7 @@ TEST_F(PresetTest, GridAndHydraulicBlendMatchExistingFactories) {
 	Generator eroded = createHydraulicErosionGenerator(ctx, settings, s);
 	Generator expected = createBlenderGenerator(ctx, settings, {3, 2, eroded});
 	ASSERT_NE(expected, nullptr);
-	std::array<float, 17*17> a{}, b{};
+	std::array<float, 17 * 17> a{}, b{};
 	requestChunk(actual, -3, 7);
 	ASSERT_FALSE(readTerrainPresetChunk(actual, -3, 7, a.data(), 3, error, sizeof(error)));
 	ASSERT_TRUE(readTerrainPresetChunk(actual, -3, 7, a.data(), int(a.size()), error, sizeof(error))) << error;
@@ -56,7 +56,8 @@ TEST_F(PresetTest, ModelErosionAndBpUseActualOnnxRuntime) {
 	ASSERT_NE(gen, nullptr) << error;
 	float values[9]{};
 	ASSERT_TRUE(readTerrainPresetChunk(gen, 1, -3, values, 9, error, sizeof(error))) << error;
-	for (float v : values) EXPECT_EQ(v, 0.625f);
+	for (float v : values)
+		EXPECT_EQ(v, 0.625f);
 	EXPECT_FALSE(load(erosion, 5));
 	EXPECT_NE(std::string(error).find("resolution"), std::string::npos);
 	constexpr auto bp = R"({"version":2,"nodes":[
@@ -68,7 +69,8 @@ TEST_F(PresetTest, ModelErosionAndBpUseActualOnnxRuntime) {
 	float right[9]{};
 	ASSERT_TRUE(readTerrainPresetChunk(model, 0, 0, values, 9, error, sizeof(error))) << error;
 	ASSERT_TRUE(readTerrainPresetChunk(model, 1, 0, right, 9, error, sizeof(error))) << error;
-	for (int i = 0; i < 3; ++i) EXPECT_NEAR(values[6+i], right[i], 1e-6f);
+	for (int i = 0; i < 3; ++i)
+		EXPECT_NEAR(values[6 + i], right[i], 1e-6f);
 }
 
 TEST_F(PresetTest, MathPreservesChunkBordersAndBlendPolicy) {
@@ -86,12 +88,13 @@ TEST_F(PresetTest, MathPreservesChunkBordersAndBlendPolicy) {
 	EXPECT_EQ(grid.samplingRadius, 2);
 	auto gen = load(graph, 17);
 	ASSERT_NE(gen, nullptr) << error;
-	std::array<float, 17*17> left{}, right{};
+	std::array<float, 17 * 17> left{}, right{};
 	requestChunk(gen, -1, 0);
 	requestChunk(gen, 0, 0);
 	ASSERT_TRUE(readTerrainPresetChunk(gen, 0, 0, right.data(), int(right.size()), error, sizeof(error))) << error;
 	ASSERT_TRUE(readTerrainPresetChunk(gen, -1, 0, left.data(), int(left.size()), error, sizeof(error))) << error;
-	for (int i = 0; i < 17; ++i) EXPECT_NEAR(left[16*17+i], right[i], 1e-6f);
+	for (int i = 0; i < 17; ++i)
+		EXPECT_NEAR(left[16 * 17 + i], right[i], 1e-6f);
 	std::string bad(graph);
 	bad.replace(bad.find("absolute"), 8, "gradient_x");
 	bad.replace(bad.find(R"("value":"delta")"), 7, R"("source")");
@@ -116,7 +119,7 @@ TEST_F(PresetTest, ScalarInputsResolveBeforeBuildingTheGridAndGenerators) {
 	CommonSettings settings{7ULL << 35, .07f, 1, 17, false};
 	auto base = createScalarNoiseGenerator(ctx, settings, {});
 	auto expected = createBlenderGenerator(ctx, settings, {2, 2, base});
-	std::array<float, 17*17> a{}, b{};
+	std::array<float, 17 * 17> a{}, b{};
 	getChunk(actual, 1, -1, a.data());
 	getChunk(expected, 1, -1, b.data());
 	EXPECT_EQ(a, b);
@@ -151,15 +154,49 @@ TEST_F(PresetTest, AbsoluteScalarsPreserveIntegerPrecisionAndRejectOverflow) {
 }
 
 TEST_F(PresetTest, RejectsInvalidGraphsWithoutAHandle) {
-	for (auto graph : {
-		R"({"image":"terrain.png"})",
-		R"({"version":1,"output":"a","nodes":[{"id":"a","type":"gradient_x","inputs":{"source":"a"}}]})",
-		R"({"version":1,"output":"a","nodes":[{"id":"a","type":"noise","params":{"unknown":12}}]})",
-		R"({"version":2,"output":"a","nodes":[{"id":"a","type":"bp","params":{"model":"../identity.onnx"}}]})",
-		R"({"version":2,"output":"a","nodes":[{"id":"a","type":"gradient_x","inputs":{"source":"b"}},{"id":"b","type":"bp"}]})"
-	}) {
+	for (auto graph :
+		{R"({"image":"terrain.png"})",
+			R"({"version":1,"output":"a","nodes":[{"id":"a","type":"gradient_x","inputs":{"source":"a"}}]})",
+			R"({"version":1,"output":"a","nodes":[{"id":"a","type":"noise","params":{"unknown":12}}]})",
+			R"({"version":2,"output":"a","nodes":[{"id":"a","type":"bp","params":{"model":"../identity.onnx"}}]})",
+			R"({"version":2,"output":"a","nodes":[{"id":"a","type":"gradient_x","inputs":{"source":"b"}},{"id":"b","type":"bp"}]})"}) {
 		EXPECT_FALSE(load(graph));
 		EXPECT_NE(error[0], '\0');
 	}
 }
+
+TEST_F(PresetTest, NonFiniteTerrainErrorMentionsPower) {
+	auto gen = load(R"({"version":2,"output":"p","nodes":[
+		{"id":"n","type":"constant","params":{"value":-0.5}},
+		{"id":"p","type":"power","params":{"exponent":1.5},"inputs":{"value":"n"}}]})");
+	ASSERT_NE(gen, nullptr) << error;
+	float values[9]{};
+	EXPECT_FALSE(readTerrainPresetChunk(gen, 0, 0, values, 9, error, sizeof(error)));
+	EXPECT_NE(std::string(error).find("power"), std::string::npos);
 }
+
+// The example in docs/terrain-preset-format.md.
+TEST_F(PresetTest, DocumentedExampleLoads) {
+	constexpr auto graph = R"({
+		"version": 2,
+		"nodes": [
+			{"id": "in", "type": "input", "fields": [{"name": "Seed", "type": "int", "default": 42}]},
+			{"id": "base", "type": "noise", "params": {"scale": 0.02}, "scalars": {"seed": ["in", "Seed"]}},
+			{"id": "ravines", "type": "grenier", "params": {"ravine_amplitude": 0.1}, "inputs": {"source": "base"}},
+			{"id": "out", "type": "output",
+				"inputs": {"source": "ravines", "ridge": "ravines"},
+				"ports": {"source": "height", "ridge": "ridge"}}
+		],
+		"output": "out",
+		"export": {"resolution": 129, "chunks_x": 2, "chunks_y": 2, "start_x": 0, "start_y": 0, "ridge": true}
+	})";
+	TerrainPresetGrid grid{};
+	ASSERT_TRUE(readTerrainPresetGrid(graph, &grid, error, sizeof(error))) << error;
+	EXPECT_EQ(grid.resolution, 129);
+	auto gen = createTerrainPreset(ctx, graph, "", 17, true, true, error, sizeof(error));
+	ASSERT_NE(gen, nullptr) << error;
+	EXPECT_EQ(getOutputStride(gen), 2);
+	std::array<float, 17 * 17 * 2> values{};
+	EXPECT_TRUE(readTerrainPresetChunk(gen, 1, 0, values.data(), int(values.size()), error, sizeof(error))) << error;
+}
+} // namespace

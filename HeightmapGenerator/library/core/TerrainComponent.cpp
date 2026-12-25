@@ -1,6 +1,6 @@
 // Scalar sockets are evaluated in topological order, once per world point.
 // A chunk owns its scratch space. There is no mutable cross-request cache.
-#include "GraphInputs.h"
+#include "HeightSlopes.h"
 #include "ErosionKernel.h"
 #include "RavineKernel.h"
 #include "TerrainComponentLayout.h"
@@ -13,18 +13,13 @@ using namespace terrainComponent;
 using terrainMath::Vec2d;
 using Op = TerrainOp;
 
-// Sockets that carry an erosion::State between components.
-enum StateSocket {
-	Delta, Magnitude, SlopeX, SlopeY, Mask, RidgeMask, RidgeTarget, FadeTarget, Strength, Frequency, Rounding,
-	StateSize
-};
 // Outputs of one component. The erosion state is the widest set.
 using Row = std::array<double, StateSize>;
-static_assert(std::all_of(std::begin(layouts), std::end(layouts), [](const Layout& l) { return l.outputs <= StateSize; }));
+static_assert(
+	std::all_of(std::begin(layouts), std::end(layouts), [](const Layout& l) { return l.outputs <= StateSize; }));
 
 void check(bool valid) {
-	if (!valid)
-		throw std::invalid_argument("Invalid component settings");
+	if (!valid) throw std::invalid_argument("Invalid component settings");
 }
 
 erosion::State loadState(const double* v) {
@@ -80,14 +75,12 @@ class Component final : public GeneratorImpl {
 	using Index = std::unordered_map<Generator, int>;
 
 	int compile(Generator source, Index& indices) {
-		if (auto found = indices.find(source); found != indices.end())
-			return found->second;
+		if (auto found = indices.find(source); found != indices.end()) return found->second;
 		auto* component = dynamic_cast<Component*>(source);
 		Step step{source, component};
 		if (component) {
 			for (int i = 0; i < component->layout->inputs; ++i)
-				if (auto handle = component->spec.inputs[i])
-					step.slots[i] = compile(handle, indices);
+				if (auto handle = component->spec.inputs[i]) step.slots[i] = compile(handle, indices);
 		}
 		plan.push_back(step);
 		return indices[source] = int(plan.size()); // slot 0 is a constant zero
@@ -119,8 +112,8 @@ class Component final : public GeneratorImpl {
 			break;
 		case Op::RidgeOctave: {
 			using namespace param::ridgeOctave;
-			check(integer(p[octave], 0, 15) && p[hurst] >= 0 && p[lacunarity] >= 1 && p[lacunarity] <= 16 &&
-				  p[gain] >= 0);
+			check(integer(p[octave], 0, 15) && p[hurst] >= 0 && p[lacunarity] >= 1 && p[lacunarity] <= 16
+				  && p[gain] >= 0);
 			double frequency = 1;
 			for (int i = 0; i < p[octave]; ++i)
 				frequency *= p[lacunarity];
@@ -128,7 +121,7 @@ class Component final : public GeneratorImpl {
 			break;
 		}
 		case Op::Surface:
-			check(spec.ports[0] == 0 && parents[0]->getSettings().amplitude > 0);
+			check(spec.ports[0] == 0 && parents[0]->heightAmplitude() > 0);
 			break;
 		case Op::Gabor:
 			check(p[param::gabor::frequency] > 0 && p[param::gabor::ratio] >= 1);
@@ -144,8 +137,8 @@ class Component final : public GeneratorImpl {
 			break;
 		case Op::ErosionStart: {
 			using namespace param::erosionStart;
-			check(p[erosionScale] > 0 && p[strength] >= 0 && p[cellScale] > 0 && p[assumedSlopeMix] >= 0 &&
-				  p[assumedSlopeMix] <= 1);
+			check(p[erosionScale] > 0 && p[strength] >= 0 && p[cellScale] > 0 && p[assumedSlopeMix] >= 0
+				  && p[assumedSlopeMix] <= 1);
 			cfg.erosionScale = p[erosionScale];
 			cfg.strength = p[strength];
 			cfg.cellScale = p[cellScale];
@@ -262,7 +255,7 @@ class Component final : public GeneratorImpl {
 		}
 		case Op::Surface: {
 			auto& base = parents[0];
-			const double amplitude = base->getSettings().amplitude;
+			const double amplitude = base->heightAmplitude();
 			Neighbors neighbors;
 			if (window) {
 				const auto& columns = window->columns;
@@ -271,7 +264,7 @@ class Component final : public GeneratorImpl {
 			} else {
 				neighbors = sampleNeighbors(*base, pos);
 			}
-			const Slope slope = p[param::surface::johansenPrecision]
+			const Vec2d slope = p[param::surface::johansenPrecision]
 									? erosionSlope(neighbors, amplitude, settings.scale)
 									: ravineSlope(neighbors, amplitude, settings.scale);
 			out = {v[0] / amplitude, slope.x, slope.y};
@@ -289,8 +282,8 @@ class Component final : public GeneratorImpl {
 				out.fill(NAN);
 				break;
 			}
-			auto field = ravines::gaborField({v[0], v[1]}, {v[2], v[3]}, f,
-											 worldNoise::mix(seed ^ (p[second] ? ravines::secondLevelSeedSalt : 0)));
+			auto field = ravines::gaborField(
+				{v[0], v[1]}, {v[2], v[3]}, f, worldNoise::mix(seed ^ (p[second] ? ravines::secondLevelSeedSalt : 0)));
 			out = {field.real, field.imag, field.realDx, field.realDy, field.imagDx, field.imagDy};
 			break;
 		}
@@ -315,8 +308,8 @@ class Component final : public GeneratorImpl {
 			break;
 		}
 		case Op::Detail:
-			out[0] = v[1] * v[0] + v[1] * p[param::detail::crestAmplitude] * v[2] +
-					 v[1] * p[param::detail::secondAmplitudeRatio] * v[0] * v[3];
+			out[0] = v[1] * v[0] + v[1] * p[param::detail::crestAmplitude] * v[2]
+					 + v[1] * p[param::detail::secondAmplitudeRatio] * v[0] * v[3];
 			break;
 		case Op::Compose:
 			out = {float((v[0] + v[1]) * settings.amplitude), float(v[2]), v[1] * settings.amplitude};
@@ -362,8 +355,9 @@ class Component final : public GeneratorImpl {
 			break;
 		}
 		case Op::ErosionEnd: {
-			const double offset = terrainMath::lerp(p[param::erosionEnd::heightOffset], -v[4],
-												   p[param::erosionEnd::heightOffsetFade]) * v[1];
+			const double offset =
+				terrainMath::lerp(p[param::erosionEnd::heightOffset], -v[4], p[param::erosionEnd::heightOffsetFade])
+				* v[1];
 			out = {v[0] + offset, v[2] * (1 - v[3]), offset};
 			break;
 		}
@@ -383,21 +377,19 @@ class Component final : public GeneratorImpl {
 				double inputs[HG_MAX_COMPONENT_INPUTS];
 				for (int i = 0; i < node->layout->inputs; ++i)
 					inputs[i] = rows[step.slots[i]][node->spec.ports[i]];
-				node->compute(pos, inputs, out,
-							  window && node->spec.inputs[0] == surfaceSource ? window : nullptr);
+				node->compute(pos, inputs, out, window && node->spec.inputs[0] == surfaceSource ? window : nullptr);
 			} else if (window && step.source == surfaceSource) {
 				out[0] = window->columns[1][window->y];
 			} else {
 				float sample[maxOutputStride]{};
-				step.source->sampleSockets(pos, sample, &out[2]);
+				step.source->sampleSockets(pos, sample, &out[firstExtraSocket]);
 				out[0] = sample[0];
 				out[1] = sample[1];
 			}
 		}
 		const auto& last = rows[plan.size()];
 		buffer[0] = float(last[0]);
-		if (outputLayerMask())
-			buffer[1] = float(last[1]);
+		if (outputLayerMask()) buffer[1] = float(last[1]);
 	}
 
 	float getHeight(Vec2Int pos) override {
@@ -412,11 +404,12 @@ class Component final : public GeneratorImpl {
 	void generateChunkData(Vec2Int chunk, float* buffer) override {
 		std::vector<Row> rows(plan.size() + 1);
 		const int n = settings.resolution, stride = getOutputStride();
-		const int64_t x0 = int64_t(chunk.x) * (n - 1), y0 = int64_t(chunk.y) * (n - 1);
-		if (x0 < INT32_MIN || y0 < INT32_MIN || x0 + n - 1 > INT32_MAX || y0 + n - 1 > INT32_MAX) {
+		const auto origin = chunkOrigin(chunk, n);
+		if (!origin) {
 			std::fill_n(buffer, size_t(n) * n * stride, NAN);
 			return;
 		}
+		const int64_t x0 = origin->x, y0 = origin->y;
 		Window window;
 		auto fillColumn = [&](int64_t x, std::vector<float>& column) {
 			column.resize(size_t(n) + 2);
@@ -442,6 +435,10 @@ class Component final : public GeneratorImpl {
 		}
 	}
 	int32_t socketCount() const override { return layout->outputs; }
+	float heightAmplitude() const override {
+		const bool copiesHeight = spec.operation == Op::Select && spec.ports[0] == int(FilterSocket::Height);
+		return copiesHeight ? parents[0]->heightAmplitude() : settings.amplitude;
+	}
 	uint32_t outputLayerMask() const override {
 		return (spec.operation == Op::Pack || (spec.operation == Op::Compose && parents[2]))
 				   ? settings.requestedLayers & HG_LAYER_RIDGE_MAP
@@ -451,8 +448,8 @@ class Component final : public GeneratorImpl {
 public:
 	Component(Context ctx, const CommonSettings& common, const TerrainComponentSettings& op)
 		: GeneratorImpl(ctx, common), spec(op) {
-		check(size_t(op.operation) < std::size(layouts) && common.resolution >= 2 &&
-			  std::isfinite(common.amplitude) && std::isfinite(common.scale) && common.scale > 0);
+		check(size_t(op.operation) < std::size(layouts) && common.resolution >= 2 && std::isfinite(common.amplitude)
+			  && std::isfinite(common.scale) && common.scale > 0);
 		layout = &layouts[size_t(op.operation)];
 		for (int i = 0; i < layout->inputs; ++i) {
 			const auto input = op.inputs[i];
@@ -464,7 +461,7 @@ public:
 			check(parents[i] != nullptr);
 			check(op.ports[i] >= 0 && op.ports[i] < input->socketCount());
 			// A generator's socket 1 is always the ridge map, which it may not emit.
-			if (op.ports[i] == 1 && !dynamic_cast<Component*>(input))
+			if (op.ports[i] == int(FilterSocket::Ridge) && !dynamic_cast<Component*>(input))
 				check(input->outputLayerMask() & HG_LAYER_RIDGE_MAP);
 		}
 		prepare();

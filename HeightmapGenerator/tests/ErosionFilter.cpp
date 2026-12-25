@@ -58,9 +58,10 @@ TEST(ErosionFilter, DeterministicAcrossRequestOrdersAndNegativeChunkBorders) {
 	expectSharedEdges(zero, positive);
 	expectVerticalEdges(south, zero);
 	expectVerticalEdges(zero, north);
-	EXPECT_FLOAT_EQ(zero[(resolution - 1) * resolution + resolution - 1],
-		getPoint(generator, resolution - 1, resolution - 1));
-	for (float value : zero) EXPECT_TRUE(std::isfinite(value));
+	EXPECT_FLOAT_EQ(
+		zero[(resolution - 1) * resolution + resolution - 1], getPoint(generator, resolution - 1, resolution - 1));
+	for (float value : zero)
+		EXPECT_TRUE(std::isfinite(value));
 
 	clearAllCache(generator);
 	const Chunk againZero = readChunk(generator, 0, 0);
@@ -120,8 +121,7 @@ TEST(ErosionFilter, HeightAndRidgeOutputsRespondToSeedAndStrength) {
 		for (int y = 0; y < resolution; ++y) {
 			const int worldX = 3 * (resolution - 1) + x;
 			const int worldY = -2 * (resolution - 1) + y;
-			EXPECT_FLOAT_EQ(unchanged[x * resolution + y],
-				getPoint(base, worldX, worldY) * outputSettings.amplitude);
+			EXPECT_FLOAT_EQ(unchanged[x * resolution + y], getPoint(base, worldX, worldY) * outputSettings.amplitude);
 		}
 	}
 
@@ -194,8 +194,8 @@ TEST(ErosionFilter, InterleavedRidgeLayerAndBlenderPreserveBothChannels) {
 	EXPECT_TRUE(ridgeVaries);
 	for (int y = 0; y < resolution; ++y) {
 		for (int channel = 0; channel < 2; ++channel) {
-			EXPECT_FLOAT_EQ(left[(size_t(resolution - 1) * resolution + y) * 2 + channel],
-				right[size_t(y) * 2 + channel]);
+			EXPECT_FLOAT_EQ(
+				left[(size_t(resolution - 1) * resolution + y) * 2 + channel], right[size_t(y) * 2 + channel]);
 		}
 	}
 	clearAllCache(blender);

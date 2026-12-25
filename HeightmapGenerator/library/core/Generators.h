@@ -13,12 +13,23 @@
 // A pixel holds the height and at most one channel per bit of the layer mask.
 constexpr int maxOutputStride = 1 + 32;
 
+// Sockets of the erosion and ravine filters. Other generators have only the
+// height and possibly the ridge map. Chunks never store the ones after that.
+enum class FilterSocket : int32_t {
+	Height,
+	Ridge,
+	Delta, // height added by the filter, in output units
+	Phase, // ravine phase in [-pi, pi], Grenier only
+};
+constexpr int32_t firstExtraSocket = int32_t(FilterSocket::Delta);
+
 struct GeneratorImpl : std::enable_shared_from_this<GeneratorImpl> {
 private:
 	struct ChunkData {
 		std::vector<float> data{};
 		bool ready = false;
 		bool started = false;
+		bool failed = false; // generation threw, so data is all NaN
 	};
 	std::mutex dataMutex;
 	std::condition_variable jobsFinished;
@@ -26,9 +37,12 @@ private:
 	int32_t jobsInProgress = 0;
 	std::atomic<bool> drain{false};
 
-	std::shared_ptr<ChunkData> requestChunkImpl(Vec2Int pos, bool forceSingleThreaded);
+	// A failure may be temporary, such as running out of memory. Reading or
+	// requesting a whole chunk tries a failed one again. Point reads do not,
+	// because a filter would repeat the failure for every sample.
+	std::shared_ptr<ChunkData> requestChunkImpl(Vec2Int pos, bool forceSingleThreaded, bool retryFailed);
 	void runChunkJob(Vec2Int pos, std::shared_ptr<ChunkData> chunk, bool alreadyStarted);
-	std::shared_ptr<ChunkData> getChunkData(Vec2Int pos, bool forceSingleThreaded);
+	std::shared_ptr<ChunkData> getChunkData(Vec2Int pos, bool forceSingleThreaded, bool retryFailed);
 	float pointFromChunk(Vec2Int pos, const std::vector<float>& data) const;
 
 protected:
@@ -48,8 +62,13 @@ public:
 	void getPointData(Vec2Int pos, float* buffer, bool forceSingleThreaded = false);
 	int32_t getOutputStride() const;
 	virtual uint32_t outputLayerMask() const;
-	// Component graphs read outputs by socket: 0 is the height, 1 the ridge map.
-	// Filters add sockets that chunks do not store. Their values go to extra.
+	// Scale of the returned heights. Filters divide their source by it, to work on
+	// heights of about 0 to 1. Generators that only move or copy the heights of
+	// their source report the source's scale.
+	virtual float heightAmplitude() const;
+	// Component graphs read outputs by FilterSocket. pixel receives
+	// getOutputStride() values. extra receives the sockets from firstExtraSocket
+	// up to socketCount(), or is null when nobody reads them.
 	virtual int32_t socketCount() const;
 	virtual void sampleSockets(Vec2Int pos, float* pixel, double* extra);
 	virtual void requestChunk(Vec2Int pos, bool forceSingleThreaded = false);
@@ -182,6 +201,7 @@ class DomainWarpGeneratorImpl : public GeneratorImpl {
 public:
 	DomainWarpGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
 		const DomainWarpSettings& warp);
+	float heightAmplitude() const override { return source->heightAmplitude(); }
 };
 
 class GradientGeneratorImpl : public GeneratorImpl {
@@ -231,8 +251,10 @@ class GrenierGeneratorImpl : public GeneratorImpl {
 	std::shared_ptr<GeneratorImpl> slopeX;
 	std::shared_ptr<GeneratorImpl> slopeY;
 	std::shared_ptr<GeneratorImpl> amplitudeMask;
+	void carve(Vec2Int pos, float sourceHeight, terrainMath::Vec2d slope, float* pixel, double* extra);
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
+	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
 	uint32_t outputLayerMask() const override;
 public:
 	int32_t socketCount() const override;
@@ -318,6 +340,7 @@ protected:
 
 public:
 	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);
+	float heightAmplitude() const override { return baseGenerator->heightAmplitude(); }
 	void requestChunk(Vec2Int pos, bool forceSingleThreaded = false) override;
 
 	void cleanChunkFromCache(Vec2Int pos) override;

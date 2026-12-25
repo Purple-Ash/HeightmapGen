@@ -48,7 +48,9 @@ struct HydraulicErosionSettings {
 // Rune Skovbo Johansen's Advanced Terrain Erosion Filter. Spatial scales are
 // measured in the coordinate system produced by CommonSettings::scale.
 // The source height is divided by its CommonSettings::amplitude before filtering,
-// then multiplied by the output generator's CommonSettings::amplitude.
+// then multiplied by the output generator's CommonSettings::amplitude. A domain
+// warp or Blender counts with the amplitude of its own source. Math generators
+// count with the amplitude they declare, not with that of their inputs.
 struct ErosionFilterSettings {
 	Generator baseGeneratorImpl = nullptr;
 	float erosionScale = 0.15f;
@@ -145,7 +147,10 @@ struct MultiplySettings {
 };
 
 // World-space, slope-guided two-level Gabor ravines after Grenier et al.
-// slopeX/Y and amplitudeMask are optional scalar-field inputs.
+// slopeX/Y and amplitudeMask are optional scalar-field inputs. Slopes are raw
+// height differences per world sample, as createGradientGenerator returns them.
+// TerrainOp::Surface slopes are already divided by amplitude and scale, which
+// this generator does itself, so they would distort the second level.
 struct GrenierSettings {
 	Generator source = nullptr;
 	Generator slopeX = nullptr;
@@ -200,11 +205,15 @@ struct GeneratorRequirements {
 	int32_t resolution = 0;
 };
 
+// TerrainPresetGrid::blendRadius when several Blenders disagree.
+constexpr int32_t HG_MIXED_BLEND_RADII = -1;
+
 struct TerrainPresetGrid {
 	int32_t resolution, chunksX, chunksY, startX, startY, ridge;
 	// Settings of the Blender blocks behind the output height. blendRadius is 0
-	// without a Blender and -1 when several Blenders disagree. The preset still
-	// loads then, but has no single radius to report; ignore samplingRadius.
+	// without a Blender and HG_MIXED_BLEND_RADII when several Blenders disagree.
+	// The preset still loads then, but has no single radius to report; ignore
+	// samplingRadius.
 	int32_t blendRadius, samplingRadius;
 };
 
@@ -239,10 +248,15 @@ extern "C" {
 	HG_API Generator createMultiplyGenerator(Context ctx, CommonSettings commonSettings, MultiplySettings multiplySettings);
 	HG_API Generator createGrenierGenerator(Context ctx, CommonSettings commonSettings, GrenierSettings grenierSettings);
 	HG_API Generator createBlenderGenerator(Context ctx, CommonSettings commonSettings, BlenderSettings blenderSettings);
+	// Perlin and Brownian Perlin always use the original permutation. They ignore
+	// CommonSettings::seed, so that existing terrain keeps its shape.
 	HG_API Generator createPerlinGenerator(Context ctx, CommonSettings commonSettings);
 	HG_API Generator createBrownianPerlinGenerator(Context ctx, CommonSettings commonSettings);
 	HG_API Generator createBPGenerator(Context ctx, CommonSettings commonSettings, BPGeneratorSettings bpSettings);
 	HG_API Generator createModelErosionGenerator(Context ctx, CommonSettings commonSettings, ModelErosionSettings modelErosionSettings);
+	// Consumers keep their sources alive, so an uncached source may be destroyed
+	// first. Destroy a cached source only after its consumers: destroying it cancels
+	// its chunk generation, and consumers then read zero from unfinished chunks.
 	HG_API void destroyGenerator(Generator generator);
 
 	// Allocate resolution * resolution * getOutputStride(generator) floats.

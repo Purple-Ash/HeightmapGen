@@ -1,5 +1,6 @@
 #pragma once
 #include "HeightmapGenAPI.h"
+#include <array>
 #include <cstddef>
 #include <iterator>
 #include <string_view>
@@ -10,6 +11,7 @@
 namespace terrainComponent {
 
 // Slots in TerrainComponentSettings::parameters.
+// clang-format off
 namespace param {
 namespace clamp { enum { minimum, maximum }; }
 namespace power { enum { exponent }; }
@@ -42,17 +44,53 @@ enum {
 namespace erosionStack { enum { cellScale = erosionStep::count, normalization, octaves }; }
 namespace erosionEnd { enum { heightOffset, heightOffsetFade }; }
 } // namespace param
+// clang-format on
+
+// Sockets that carry an erosion::State between the erosion components, in schema order.
+enum StateSocket {
+	Delta,
+	Magnitude,
+	SlopeX,
+	SlopeY,
+	Mask,
+	RidgeMask,
+	RidgeTarget,
+	FadeTarget,
+	Strength,
+	Frequency,
+	Rounding,
+	StateSize
+};
+// Schema name of each state socket.
+constexpr auto stateSocketNames = [] {
+	std::array<std::string_view, StateSize> names;
+	names[Delta] = "delta";
+	names[Magnitude] = "magnitude";
+	names[SlopeX] = "slope_x";
+	names[SlopeY] = "slope_y";
+	names[Mask] = "mask";
+	names[RidgeMask] = "ridge_mask";
+	names[RidgeTarget] = "target";
+	names[FadeTarget] = "fade";
+	names[Strength] = "strength";
+	names[Frequency] = "frequency";
+	names[Rounding] = "rounding";
+	return names;
+}();
 
 struct Parameter {
 	const char* name = nullptr;
 	int slot = 0;
 };
 
+// The erosion stack has the most.
+constexpr int maxNamedParameters = 12;
+
 struct Layout {
 	TerrainOp operation;
 	// Required inputs come first.
 	int inputs, outputs, required;
-	Parameter parameters[12]{};
+	Parameter parameters[maxNamedParameters]{};
 };
 
 constexpr Layout layouts[] = {
@@ -68,8 +106,7 @@ constexpr Layout layouts[] = {
 	{TerrainOp::Coordinates, 0, 3, 0, {{"z", param::coordinates::z}}},
 	{TerrainOp::VectorNoise, 3, 3, 3},
 	{TerrainOp::Displace, 6, 3, 3, {{"distortion", param::displace::distortion}}},
-	{TerrainOp::Perlin3, 3, 1, 3,
-		{{"octave", param::perlin3::octave}, {"lacunarity", param::perlin3::lacunarity}}},
+	{TerrainOp::Perlin3, 3, 1, 3, {{"octave", param::perlin3::octave}, {"lacunarity", param::perlin3::lacunarity}}},
 	{TerrainOp::RidgeProfile, 1, 2, 1, {{"offset", param::ridgeProfile::offset}}},
 	{TerrainOp::RidgeOctave, 3, 2, 1,
 		{{"octave", param::ridgeOctave::octave}, {"hurst", param::ridgeOctave::hurst},
@@ -81,8 +118,7 @@ constexpr Layout layouts[] = {
 	{TerrainOp::Profile, 6, 5, 6,
 		{{"rounding", param::profile::rounding}, {"radial_attenuation", param::profile::radialAttenuation}}},
 	{TerrainOp::EnhancedSlope, 5, 2, 5},
-	{TerrainOp::Crest, 3, 2, 3,
-		{{"frequency", param::crest::frequency}, {"crest_octaves", param::crest::octaves}}},
+	{TerrainOp::Crest, 3, 2, 3, {{"frequency", param::crest::frequency}, {"crest_octaves", param::crest::octaves}}},
 	{TerrainOp::Detail, 4, 1, 2,
 		{{"crest_amplitude", param::detail::crestAmplitude},
 			{"second_amplitude_ratio", param::detail::secondAmplitudeRatio}}},
@@ -121,10 +157,20 @@ constexpr Layout layouts[] = {
 
 constexpr bool layoutsFollowTerrainOp() {
 	for (size_t i = 0; i < std::size(layouts); ++i)
-		if (size_t(layouts[i].operation) != i || layouts[i].inputs > HG_MAX_COMPONENT_INPUTS) return false;
+		if (size_t(layouts[i].operation) != i) return false;
 	return std::size(layouts) == size_t(TerrainOp::Normalize) + 1;
 }
 static_assert(layoutsFollowTerrainOp(), "layouts must list every TerrainOp in order");
+
+constexpr bool layoutsFitComponentSettings() {
+	for (const auto& layout : layouts) {
+		if (layout.inputs > HG_MAX_COMPONENT_INPUTS) return false;
+		for (const auto& parameter : layout.parameters)
+			if (parameter.slot < 0 || parameter.slot >= HG_MAX_COMPONENT_PARAMETERS) return false;
+	}
+	return true;
+}
+static_assert(layoutsFitComponentSettings(), "TerrainComponentSettings has too few inputs or parameters");
 
 // CommonSettings carries these. Every other schema parameter needs a slot.
 constexpr bool isCommonSetting(std::string_view name) {

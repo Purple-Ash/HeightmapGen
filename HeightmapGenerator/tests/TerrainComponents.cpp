@@ -33,8 +33,8 @@ TEST_F(TerrainComponents, ScalarRoutingSurvivesParentReleaseAndChunkOrder) {
 			float value[2];
 			getPointData(slopes, x - 16, y, value);
 			EXPECT_EQ(value[0], getPoint(noise, x - 16, y));
-			expected[i] = float((double(getPoint(noise, x - 16, y + 1)) - getPoint(noise, x - 16, y - 1)) /
-								2 / common.scale);
+			expected[i] =
+				float((double(getPoint(noise, x - 16, y + 1)) - getPoint(noise, x - 16, y - 1)) / 2 / common.scale);
 			expected[i + 1] =
 				float((double(getPoint(noise, x - 15, y)) - getPoint(noise, x - 17, y)) / 2 / common.scale);
 		}
@@ -87,10 +87,31 @@ TEST(TerrainComponentLayout, MatchesPresetSchema) {
 		for (const auto& [name, value] : spec.at("params").items())
 			if (!isCommonSetting(name)) EXPECT_EQ(parameterSlot(layout, name), slot++) << name;
 		int named = 0;
-		for (const auto& parameter : layout.parameters) named += parameter.name != nullptr;
+		for (const auto& parameter : layout.parameters)
+			named += parameter.name != nullptr;
 		EXPECT_EQ(named, slot);
 	}
 	EXPECT_EQ(seen.size(), std::size(layouts));
+}
+
+// TerrainComponent.cpp reads and writes the erosion state by socket index, so a
+// swapped pair of names in the schema would mix up two fields.
+TEST(TerrainComponentLayout, ErosionStateFollowsSchemaNames) {
+	using namespace terrainComponent;
+	const auto schema = nlohmann::ordered_json::parse(
+#include "../library/core/TerrainPresetSchema.inc"
+	);
+	using Names = std::vector<std::string>;
+	const Names state(stateSocketNames.begin(), stateSocketNames.end());
+	auto statePlus = [&](const Names& others) {
+		Names names = state;
+		names.insert(names.end(), others.begin(), others.end());
+		return names;
+	};
+	for (const char* kind : {"erosion_start", "erosion_step", "erosion_stack"})
+		EXPECT_EQ(schema.at(kind).at("outputs").get<Names>(), state) << kind;
+	EXPECT_EQ(schema.at("erosion_step").at("inputs").get<Names>(), statePlus({"cosine", "sine", "side_x", "side_y"}));
+	EXPECT_EQ(schema.at("erosion_stack").at("inputs").get<Names>(), statePlus({"x", "y"}));
 }
 
 TEST_F(TerrainComponents, DeltaIsInOutputUnits) {
@@ -105,8 +126,7 @@ TEST_F(TerrainComponents, DeltaIsInOutputUnits) {
 		auto delta = createTerrainComponent(ctx, common, {TerrainOp::Select, {original}, {2}});
 		ASSERT_NE(delta, nullptr);
 		EXPECT_EQ(getOutputStride(delta), 1);
-		EXPECT_NEAR(getPoint(original, 31, -13), getPoint(base, 31, -13) * 1.5 + getPoint(delta, 31, -13),
-					1e-6);
+		EXPECT_NEAR(getPoint(original, 31, -13), getPoint(base, 31, -13) * 1.5 + getPoint(delta, 31, -13), 1e-6);
 	}
 }
 } // namespace

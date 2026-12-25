@@ -1,6 +1,7 @@
 // CPU, world-space adaptation of the slope-guided procedural ravines in
 // Grenier et al., Computer Graphics Forum 43(1), 2024, doi:10.1111/cgf.14992.
 // The sparse Gabor field is keyed by world cells instead of a fixed image UV.
+// See differences.md for the differences from the paper and its demo.
 
 #pragma once
 #include "TerrainMath.h"
@@ -37,9 +38,9 @@ inline double profile(double real, double imag, double rounding, bool radialAtte
 	const double phi = std::atan2(imag, real);
 	const double radius = std::hypot(real, imag);
 	const double alpha = 1.0 + 2.0 * std::sqrt(rounding);
-	const double angular = std::sqrt(alpha * (phi / pi) * (phi / pi) + rounding)
-		- std::sqrt(rounding);
+	const double angular = std::sqrt(alpha * (phi / pi) * (phi / pi) + rounding) - std::sqrt(rounding);
 	const double radial = radialAttenuation ? (2.0 / pi) * std::atan(24.0 * radius) : 1.0;
+	// 0.5 as in the authors' demo. The paper uses the average of the angular profile.
 	return radial * angular + (1.0 - radial) * 0.5;
 }
 
@@ -51,6 +52,7 @@ inline ComplexField gaborField(Vec2d p, Vec2d direction, double frequency, uint6
 	const double sigma = 0.5 / frequency;
 	const double inverseSigma2 = 1.0 / (sigma * sigma);
 	ComplexField field{};
+	// This window cuts off impulses that still weigh up to exp(-8).
 	for (int oy = -2; oy <= 2; ++oy) {
 		for (int ox = -2; ox <= 2; ++ox) {
 			const int64_t ix = cellX + ox, iy = cellY + oy;
@@ -77,37 +79,32 @@ inline ComplexField gaborField(Vec2d p, Vec2d direction, double frequency, uint6
 
 inline Vec2d directionFor(Vec2d slope) {
 	const double slopeLength = std::hypot(slope.x, slope.y);
-	return slopeLength > 1e-12
-		? Vec2d{-slope.y / slopeLength, slope.x / slopeLength} : Vec2d{1.0, 0.0};
+	return slopeLength > 1e-12 ? Vec2d{-slope.y / slopeLength, slope.x / slopeLength} : Vec2d{1.0, 0.0};
 }
 
 inline Pattern shape(const ComplexField& field, double rounding, bool radialAttenuation) {
 	const double epsilon = 1e-3;
 	const double dhReal = (profile(field.real + epsilon, field.imag, rounding, radialAttenuation)
-		- profile(field.real - epsilon, field.imag, rounding, radialAttenuation)) / (2.0 * epsilon);
+							  - profile(field.real - epsilon, field.imag, rounding, radialAttenuation))
+						  / (2.0 * epsilon);
 	const double dhImag = (profile(field.real, field.imag + epsilon, rounding, radialAttenuation)
-		- profile(field.real, field.imag - epsilon, rounding, radialAttenuation)) / (2.0 * epsilon);
+							  - profile(field.real, field.imag - epsilon, rounding, radialAttenuation))
+						  / (2.0 * epsilon);
 	const double phase = std::atan2(field.imag, field.real);
-	return {
-		profile(field.real, field.imag, rounding, radialAttenuation),
-		dhReal * field.realDx + dhImag * field.imagDx,
-		dhReal * field.realDy + dhImag * field.imagDy,
-		-std::cos(phase), phase
-	};
+	return {profile(field.real, field.imag, rounding, radialAttenuation), dhReal * field.realDx + dhImag * field.imagDx,
+		dhReal * field.realDy + dhImag * field.imagDy, -std::cos(phase), phase};
 }
 
-// Crest detail fades in where the ravine phase approaches a ridge.
-inline double crestMask(double phase) {
-	return smoothstep(0.25 * pi, 0.35 * pi, std::abs(phase));
-}
+// Crest detail fades in where the ravine phase approaches a ridge. The paper ends the
+// fade at 3pi/4 and the authors' demo at pi.
+inline double crestMask(double phase) { return smoothstep(0.25 * pi, 0.35 * pi, std::abs(phase)); }
 
 // Takes coordinates already multiplied by the crest frequency.
 inline double crestNoise(Vec2d p, uint64_t seed, int octaves) {
 	return worldNoise::fractal(p.x, p.y, worldNoise::mix(seed ^ crestSeedSalt), octaves, 2.0, 0.5);
 }
 
-inline Pattern pattern(Vec2d p, Vec2d slope, double frequency, double rounding,
-	bool radialAttenuation, uint64_t seed) {
+inline Pattern pattern(Vec2d p, Vec2d slope, double frequency, double rounding, bool radialAttenuation, uint64_t seed) {
 	return shape(gaborField(p, directionFor(slope), frequency, seed), rounding, radialAttenuation);
 }
 } // namespace ravines

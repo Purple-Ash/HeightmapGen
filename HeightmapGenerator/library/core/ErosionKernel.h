@@ -49,9 +49,7 @@ inline double smoothStart(double t, double smoothing) {
 	return 0.5 * t * t / smoothing;
 }
 
-inline double powInv(double t, double power) {
-	return 1.0 - std::pow(1.0 - clamp01(t), power);
-}
+inline double powInv(double t, double power) { return 1.0 - std::pow(1.0 - clamp01(t), power); }
 
 inline Vec2d cellOffset(int64_t x, int64_t y, uint64_t seed) {
 	const uint64_t h = worldNoise::cellHash(x, y, seed);
@@ -60,8 +58,7 @@ inline Vec2d cellOffset(int64_t x, int64_t y, uint64_t seed) {
 	return {worldNoise::unit(hx) - 0.5, worldNoise::unit(hy) - 0.5};
 }
 
-inline PhacelleSample phacelleNoise(Vec2d p, Vec2d direction, double cellScale,
-	double normalization, uint64_t seed) {
+inline PhacelleSample phacelleNoise(Vec2d p, Vec2d direction, double cellScale, double normalization, uint64_t seed) {
 	const Vec2d side{-direction.y * cellScale * tau, direction.x * cellScale * tau};
 	const double cellX = std::floor(p.x);
 	const double cellY = std::floor(p.y);
@@ -92,7 +89,6 @@ inline PhacelleSample phacelleNoise(Vec2d p, Vec2d direction, double cellScale,
 	return {phase.x / magnitude, phase.y / magnitude, side};
 }
 
-
 struct State {
 	double strength, frequency, roundingMultiplier, magnitude, heightDelta;
 	double mask, ridgeMask, ridgeTarget;
@@ -108,26 +104,22 @@ inline State initial(Vec2d inputSlope, double fade, const ErosionFilterSettings&
 	s.roundingMultiplier = 1.0;
 
 	const double slopeLength = std::max(length(inputSlope), epsilon);
-	const double inputRounding = lerp(cfg.creaseRounding, cfg.ridgeRounding,
-		clamp01(s.fadeTarget + 0.5)) * cfg.inputRounding;
-	s.mask = easeOut(smoothStart(slopeLength * cfg.inputOnset,
-		inputRounding * cfg.inputOnset));
+	const double inputRounding =
+		lerp(cfg.creaseRounding, cfg.ridgeRounding, clamp01(s.fadeTarget + 0.5)) * cfg.inputRounding;
+	s.mask = easeOut(smoothStart(slopeLength * cfg.inputOnset, inputRounding * cfg.inputOnset));
 	s.ridgeMask = easeOut(slopeLength * cfg.ridgeInputOnset);
 	s.ridgeTarget = s.fadeTarget;
 
 	const Vec2d assumed = inputSlope * (double(cfg.assumedSlope) / slopeLength);
-	s.gullySlope = inputSlope * (1.0 - cfg.assumedSlopeMix)
-		+ assumed * cfg.assumedSlopeMix;
+	s.gullySlope = inputSlope * (1.0 - cfg.assumedSlopeMix) + assumed * cfg.assumedSlopeMix;
 
 	return s;
 }
 
 inline PhacelleSample oriented(Vec2d p, const State& s, const ErosionFilterSettings& cfg, uint64_t seed) {
 	const double directionLength = length(s.gullySlope);
-	const Vec2d direction = directionLength > epsilon
-		? s.gullySlope * (1.0 / directionLength) : Vec2d{};
-	PhacelleSample phacelle = phacelleNoise(p * s.frequency, direction,
-		cfg.cellScale, cfg.normalization, seed);
+	const Vec2d direction = directionLength > epsilon ? s.gullySlope * (1.0 / directionLength) : Vec2d{};
+	PhacelleSample phacelle = phacelleNoise(p * s.frequency, direction, cfg.cellScale, cfg.normalization, seed);
 	phacelle.side = phacelle.side * -s.frequency;
 	return phacelle;
 }
@@ -142,10 +134,9 @@ inline void advance(State& s, PhacelleSample phacelle, const ErosionFilterSettin
 	s.magnitude += s.strength;
 	s.fadeTarget = fadedGully;
 
-	const double octaveRounding = lerp(cfg.creaseRounding, cfg.ridgeRounding,
-		clamp01(phacelle.cosine + 0.5)) * s.roundingMultiplier;
-	const double newMask = easeOut(smoothStart(sloping * cfg.gullyOnset,
-		octaveRounding * cfg.gullyOnset));
+	const double octaveRounding =
+		lerp(cfg.creaseRounding, cfg.ridgeRounding, clamp01(phacelle.cosine + 0.5)) * s.roundingMultiplier;
+	const double newMask = easeOut(smoothStart(sloping * cfg.gullyOnset, octaveRounding * cfg.gullyOnset));
 	s.mask = powInv(s.mask, cfg.detail) * newMask;
 
 	s.ridgeTarget = lerp(s.ridgeTarget, phacelle.cosine, s.ridgeMask);
@@ -156,8 +147,8 @@ inline void advance(State& s, PhacelleSample phacelle, const ErosionFilterSettin
 	s.roundingMultiplier *= cfg.octaveRounding;
 }
 
-inline FilterSample erosionFilter(Vec2d p, Vec2d inputSlope, double fadeTarget,
-	const ErosionFilterSettings& cfg, uint64_t seed) {
+inline FilterSample erosionFilter(
+	Vec2d p, Vec2d inputSlope, double fadeTarget, const ErosionFilterSettings& cfg, uint64_t seed) {
 	auto s = initial(inputSlope, fadeTarget, cfg);
 	for (int octave = 0; octave < cfg.octaves; ++octave)
 		advance(s, oriented(p, s, cfg, seed), cfg);
