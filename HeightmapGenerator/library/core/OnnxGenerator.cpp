@@ -1,9 +1,17 @@
 #include "Generators.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 const Ort::Env& runtimeEnvironment() {
@@ -26,9 +34,24 @@ std::vector<int64_t> checkedShape(const Ort::Session& session, bool output) {
     return shape;
 }
 
+// Optional HG_ONNX_THREADS limit for benchmarks. Zero keeps the ONNX Runtime default.
+int requestedThreads() {
+#ifdef _WIN32
+	// getenv() would miss a value set by the host process after startup, for example by Unity.
+	char value[16]{};
+	const DWORD length = GetEnvironmentVariableA("HG_ONNX_THREADS", value, sizeof(value));
+	if (length == 0 || length >= sizeof(value)) return 0;
+#else
+	const char* value = std::getenv("HG_ONNX_THREADS");
+	if (!value) return 0;
+#endif
+	return std::max(0, std::atoi(value));
+}
+
 Ort::SessionOptions makeSessionOptions() {
 	Ort::SessionOptions options;
 	options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_DISABLE_ALL);
+	if (const int threads = requestedThreads(); threads > 0) options.SetIntraOpNumThreads(threads);
 	return options;
 }
 }

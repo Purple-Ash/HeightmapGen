@@ -5,7 +5,10 @@ Analysis of algorithms for generating realistic terrain height maps in real time
 
 In the Python editor choose **Save to Unity**. In the Unity visualizer select
 **GraphPreset** and apply a preset. For a fixed-camera comparison use
-**Tools → Terrain → Render study batch** in Edit Mode.
+**Tools → Terrain → Research Capture** in Edit Mode.
+See [Research capture](docs/research-capture.md) for its settings.
+To benchmark generators use **Tools → Terrain → Time Capture**, described in
+[Time capture](docs/time-capture.md).
 See the [workflow, build and test instructions](docs/terrain-presets.md).
 
 ## Unity BP visualizer

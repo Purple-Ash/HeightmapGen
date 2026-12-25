@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c8caaa657094be698a345cb8cd13c86, type: 3}
+  m_Name: Time-Profile-FarAway
+  m_EditorClassIdentifier: 
+  entries:
+  - file: 01-erosion.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 3
+  - file: 02-erosion_smooth.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 3
+  - file: 03-musgrave-original.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 10
+  - file: 04-Johansen-original.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 10
+  - file: 05-Grenier-original.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 10
+  - file: 07-BPGenerator.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 10
+  - file: 08-Model-Erosion.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 10
+  - file: 23-brownian-standard.json
+    run: 1
+    grids: 1, 2, 3, 4
+    repetitions: 10
+  warmupChunks: 1
+  orderSeed: 42
+  outputFolder: TimeCaptures
