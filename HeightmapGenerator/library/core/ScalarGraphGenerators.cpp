@@ -1,4 +1,4 @@
-#include "Generators.h"
+#include "GraphInputs.h"
 #include "WorldNoise.h"
 #include <algorithm>
 #include <array>
@@ -16,10 +16,6 @@ bool validCommon(const CommonSettings& common) {
 	return common.resolution >= 2 && std::isfinite(common.scale) && common.scale > 0
 		&& common.scale <= 1000000.0f
 		&& std::isfinite(common.amplitude);
-}
-
-int32_t clampedCoordinate(int64_t value) {
-	return int32_t(std::clamp<int64_t>(value, INT32_MIN, INT32_MAX));
 }
 
 struct BilinearPosition {
@@ -65,13 +61,6 @@ void bilinearData(const std::shared_ptr<GeneratorImpl>& source, double x, double
 	}
 }
 
-std::shared_ptr<GeneratorImpl> resolve(ContextImpl* ctx, Generator handle, bool required) {
-	auto result = handle ? ctx->getGenerator(handle) : nullptr;
-	if ((required && !result) || (handle && (!result || result->getContext() != ctx)))
-		throw std::invalid_argument("Invalid graph input");
-	return result;
-}
-
 } // namespace
 
 ScalarNoiseGeneratorImpl::ScalarNoiseGeneratorImpl(ContextImpl* ctx,
@@ -109,8 +98,8 @@ float ScalarNoiseGeneratorImpl::getHeight(Vec2Int pos) {
 DomainWarpGeneratorImpl::DomainWarpGeneratorImpl(ContextImpl* ctx,
 	const CommonSettings& common, const DomainWarpSettings& warp)
 	: GeneratorImpl(ctx, common), warpSettings(warp),
-	  source(resolve(ctx, warp.source, true)), warpX(resolve(ctx, warp.warpX, false)),
-	  warpY(resolve(ctx, warp.warpY, false)) {
+	  source(resolveInput(ctx, warp.source, true)), warpX(resolveInput(ctx, warp.warpX, false)),
+	  warpY(resolveInput(ctx, warp.warpY, false)) {
 	if (!validCommon(common) || !std::isfinite(warp.strengthX)
 		|| !std::isfinite(warp.strengthY) || std::abs(warp.strengthX) > 1000000.0f
 		|| std::abs(warp.strengthY) > 1000000.0f)
@@ -138,7 +127,7 @@ void DomainWarpGeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
 GradientGeneratorImpl::GradientGeneratorImpl(ContextImpl* ctx,
 	const CommonSettings& common, const GradientSettings& gradient)
 	: GeneratorImpl(ctx, common), gradientSettings(gradient),
-	  source(resolve(ctx, gradient.source, true)) {
+	  source(resolveInput(ctx, gradient.source, true)) {
 	if (!validCommon(common) || gradient.axis < 0 || gradient.axis > 1
 		|| gradient.step < 1 || gradient.step > 1024)
 		throw std::invalid_argument("Invalid gradient settings");
@@ -159,8 +148,8 @@ float GradientGeneratorImpl::getHeight(Vec2Int pos) {
 CombineGeneratorImpl::CombineGeneratorImpl(ContextImpl* ctx,
 	const CommonSettings& common, const CombineSettings& combine)
 	: GeneratorImpl(ctx, common), combineSettings(combine),
-	  first(resolve(ctx, combine.first, true)), second(resolve(ctx, combine.second, true)),
-	  mask(resolve(ctx, combine.mask, false)) {
+	  first(resolveInput(ctx, combine.first, true)), second(resolveInput(ctx, combine.second, true)),
+	  mask(resolveInput(ctx, combine.mask, false)) {
 	if (!validCommon(common) || combine.operation < 0 || combine.operation > 2
 		|| !std::isfinite(combine.factor))
 		throw std::invalid_argument("Invalid combine settings");
@@ -182,39 +171,17 @@ float CombineGeneratorImpl::getHeight(Vec2Int pos) {
 	return float(value * settings.amplitude);
 }
 
-ConstantGeneratorImpl::ConstantGeneratorImpl(ContextImpl* ctx,
-	const CommonSettings& common, const ConstantSettings& constant)
-	: GeneratorImpl(ctx, common), constantSettings(constant) {
-	if (!validCommon(common) || !std::isfinite(constant.value))
-		throw std::invalid_argument("Invalid constant settings");
+ArithmeticGeneratorImpl::ArithmeticGeneratorImpl(ContextImpl* ctx,
+	const CommonSettings& common, Operation operation, float value, Generator a, Generator b)
+	: GeneratorImpl(ctx, common), operation(operation), value(value),
+	  first(resolveInput(ctx, a, operation != Operation::Constant)),
+	  second(resolveInput(ctx, b, operation != Operation::Constant)) {
+	if (!validCommon(common) || !std::isfinite(value))
+		throw std::invalid_argument("Invalid arithmetic settings");
 }
 
-float ConstantGeneratorImpl::getHeight(Vec2Int) {
-	return float(double(constantSettings.value) * settings.amplitude);
-}
-
-SubtractGeneratorImpl::SubtractGeneratorImpl(ContextImpl* ctx,
-	const CommonSettings& common, const SubtractSettings& subtract)
-	: GeneratorImpl(ctx, common),
-	  first(resolve(ctx, subtract.first, true)), second(resolve(ctx, subtract.second, true)) {
-	if (!validCommon(common))
-		throw std::invalid_argument("Invalid subtract settings");
-}
-
-float SubtractGeneratorImpl::getHeight(Vec2Int pos) {
+float ArithmeticGeneratorImpl::getHeight(Vec2Int pos) {
+	if (operation == Operation::Constant) return float(double(value) * settings.amplitude);
 	const double a = first->getPoint(pos, true), b = second->getPoint(pos, true);
-	return float((a - b) * settings.amplitude);
-}
-
-MultiplyGeneratorImpl::MultiplyGeneratorImpl(ContextImpl* ctx,
-	const CommonSettings& common, const MultiplySettings& multiply)
-	: GeneratorImpl(ctx, common),
-	  first(resolve(ctx, multiply.first, true)), second(resolve(ctx, multiply.second, true)) {
-	if (!validCommon(common))
-		throw std::invalid_argument("Invalid multiply settings");
-}
-
-float MultiplyGeneratorImpl::getHeight(Vec2Int pos) {
-	const double a = first->getPoint(pos, true), b = second->getPoint(pos, true);
-	return float((a * b) * settings.amplitude);
+	return float((operation == Operation::Subtract ? a - b : a * b) * settings.amplitude);
 }

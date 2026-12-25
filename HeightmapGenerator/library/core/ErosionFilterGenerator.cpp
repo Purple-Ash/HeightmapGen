@@ -6,7 +6,7 @@
 // This file is subject to the Mozilla Public License, v. 2.0.
 // See https://mozilla.org/MPL/2.0/.
 
-#include "Generators.h"
+#include "GraphInputs.h"
 #include "ErosionKernel.h"
 #include <algorithm>
 #include <cmath>
@@ -54,10 +54,6 @@ bool valid(const ErosionFilterSettings& c) {
 		&& c.gain >= 0 && c.lacunarity >= 1 && c.peakAltitude > c.valleyAltitude
 		&& c.heightOffsetFade >= 0 && c.heightOffsetFade <= 1
 		&& (c.outputMode == 0 || c.outputMode == 1);
-}
-
-int32_t clampedCoordinate(int64_t value) {
-	return int32_t(std::clamp<int64_t>(value, INT32_MIN, INT32_MAX));
 }
 
 } // namespace

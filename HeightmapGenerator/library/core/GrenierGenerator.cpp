@@ -2,7 +2,7 @@
 // Grenier et al., Computer Graphics Forum 43(1), 2024, doi:10.1111/cgf.14992.
 // The sparse Gabor field is keyed by world cells instead of a fixed image UV.
 
-#include "Generators.h"
+#include "GraphInputs.h"
 #include "RavineKernel.h"
 #include <algorithm>
 #include <cmath>
@@ -12,9 +12,6 @@
 namespace {
 
 using namespace ravines;
-int32_t clampedCoordinate(int64_t value) {
-	return int32_t(std::clamp<int64_t>(value, INT32_MIN, INT32_MAX));
-}
 
 bool valid(const GrenierSettings& c, const CommonSettings& common) {
 	return common.resolution >= 2 && std::isfinite(common.scale) && common.scale > 0
@@ -32,22 +29,15 @@ bool valid(const GrenierSettings& c, const CommonSettings& common) {
 		&& ((c.slopeX == nullptr) == (c.slopeY == nullptr));
 }
 
-std::shared_ptr<GeneratorImpl> resolve(ContextImpl* ctx, Generator handle, bool required) {
-	auto result = handle ? ctx->getGenerator(handle) : nullptr;
-	if ((required && !result) || (handle && (!result || result->getContext() != ctx)))
-		throw std::invalid_argument("Invalid Grenier graph input");
-	return result;
-}
-
 } // namespace
 
 GrenierGeneratorImpl::GrenierGeneratorImpl(ContextImpl* ctx,
 	const CommonSettings& common, const GrenierSettings& grenier)
 	: GeneratorImpl(ctx, common), grenierSettings(grenier),
-	  source(resolve(ctx, grenier.source, true)),
-	  slopeX(resolve(ctx, grenier.slopeX, false)),
-	  slopeY(resolve(ctx, grenier.slopeY, false)),
-	  amplitudeMask(resolve(ctx, grenier.amplitudeMask, false)) {
+	  source(resolveInput(ctx, grenier.source, true)),
+	  slopeX(resolveInput(ctx, grenier.slopeX, false)),
+	  slopeY(resolveInput(ctx, grenier.slopeY, false)),
+	  amplitudeMask(resolveInput(ctx, grenier.amplitudeMask, false)) {
 	if (!valid(grenier, common) || !std::isfinite(source->getSettings().amplitude)
 		|| source->getSettings().amplitude <= 0)
 		throw std::invalid_argument("Invalid Grenier settings");

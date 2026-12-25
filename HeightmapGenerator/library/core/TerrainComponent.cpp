@@ -1,6 +1,6 @@
 // Scalar sockets are evaluated in topological order, once per world point.
 // A chunk owns its scratch space. There is no mutable cross-request cache.
-#include "Generators.h"
+#include "GraphInputs.h"
 #include "ErosionKernel.h"
 #include "RavineKernel.h"
 #include <algorithm>
@@ -232,7 +232,7 @@ class Component final : public GeneratorImpl {
 			const double amplitude = base->getSettings().amplitude;
 			out[0] = v[0] / amplitude;
 			auto offset = [](int x, int d) {
-				return int32_t(std::clamp<int64_t>(int64_t(x) + d, INT32_MIN, INT32_MAX));
+				return clampedCoordinate(int64_t(x) + d);
 			};
 			auto slope = [&](float a, float b) {
 				return p[0] ? double(a - b) * (1.0 / (2 * amplitude * settings.scale))
@@ -391,10 +391,9 @@ class Component final : public GeneratorImpl {
 		}
 		Window window;
 		auto fillColumn = [&](int64_t x, std::vector<float>& column) {
-			auto clamp = [](int64_t a) { return int32_t(std::clamp<int64_t>(a, INT32_MIN, INT32_MAX)); };
 			column.resize(size_t(n) + 2);
 			for (int y = -1; y <= n; ++y)
-				column[y + 1] = surfaceSource->getPoint({clamp(x), clamp(y0 + y)}, true);
+				column[y + 1] = surfaceSource->getPoint({clampedCoordinate(x), clampedCoordinate(y0 + y)}, true);
 		};
 		auto& columns = window.columns;
 		if (surfaceSource) {

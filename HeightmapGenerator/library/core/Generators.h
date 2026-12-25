@@ -195,30 +195,23 @@ public:
 		const CombineSettings& combine);
 };
 
-class ConstantGeneratorImpl : public GeneratorImpl {
-	ConstantSettings constantSettings;
-	float getHeight(Vec2Int pos) override;
-public:
-	ConstantGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
-		const ConstantSettings& constant);
-};
-
-class SubtractGeneratorImpl : public GeneratorImpl {
+// Constant, Subtract and Multiply blocks.
+class ArithmeticGeneratorImpl : public GeneratorImpl {
+	enum class Operation { Constant, Subtract, Multiply };
+	Operation operation;
+	float value;
 	std::shared_ptr<GeneratorImpl> first;
 	std::shared_ptr<GeneratorImpl> second;
 	float getHeight(Vec2Int pos) override;
+	ArithmeticGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		Operation operation, float value, Generator first, Generator second);
 public:
-	SubtractGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
-		const SubtractSettings& subtract);
-};
-
-class MultiplyGeneratorImpl : public GeneratorImpl {
-	std::shared_ptr<GeneratorImpl> first;
-	std::shared_ptr<GeneratorImpl> second;
-	float getHeight(Vec2Int pos) override;
-public:
-	MultiplyGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
-		const MultiplySettings& multiply);
+	ArithmeticGeneratorImpl(ContextImpl* ctx, const CommonSettings& common, const ConstantSettings& s)
+		: ArithmeticGeneratorImpl(ctx, common, Operation::Constant, s.value, nullptr, nullptr) {}
+	ArithmeticGeneratorImpl(ContextImpl* ctx, const CommonSettings& common, const SubtractSettings& s)
+		: ArithmeticGeneratorImpl(ctx, common, Operation::Subtract, 0, s.first, s.second) {}
+	ArithmeticGeneratorImpl(ContextImpl* ctx, const CommonSettings& common, const MultiplySettings& s)
+		: ArithmeticGeneratorImpl(ctx, common, Operation::Multiply, 0, s.first, s.second) {}
 };
 
 class GrenierGeneratorImpl : public GeneratorImpl {

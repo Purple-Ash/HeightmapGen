@@ -4,6 +4,18 @@
 #include <algorithm>
 #include <filesystem>
 
+// Constructors validate their settings and inputs. Invalid ones become a null handle.
+template <class Impl, class Settings>
+static Generator create(Context ctx, const CommonSettings& common, const Settings& settings) {
+	if (!ctx) return nullptr;
+	try {
+		return ctx->registerGenerator(std::make_shared<Impl>(ctx, common, settings));
+	}
+	catch (const std::exception&) {
+		return nullptr;
+	}
+}
+
 HG_API const char* smokeTest(const char* data) {
 	return data;
 }
@@ -57,74 +69,47 @@ HG_API Generator createHydraulicErosionGenerator(Context ctx, CommonSettings com
 }
 
 HG_API Generator createErosionFilterGenerator(Context ctx, CommonSettings commonSettings, ErosionFilterSettings erosionSettings) {
-	if (!ctx || !erosionSettings.baseGeneratorImpl) return nullptr;
-	if (!ctx->getGenerator(erosionSettings.baseGeneratorImpl)) return nullptr;
-	try {
-		return ctx->registerGenerator(std::make_shared<ErosionFilterGeneratorImpl>(ctx, commonSettings, erosionSettings));
-	}
-	catch (const std::exception&) {
-		return nullptr;
-	}
+	return create<ErosionFilterGeneratorImpl>(ctx, commonSettings, erosionSettings);
 }
 
 HG_API Generator createScalarNoiseGenerator(Context ctx, CommonSettings commonSettings, ScalarNoiseSettings noiseSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<ScalarNoiseGeneratorImpl>(ctx, commonSettings, noiseSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<ScalarNoiseGeneratorImpl>(ctx, commonSettings, noiseSettings);
 }
 
 HG_API Generator createMusgraveGenerator(Context ctx, CommonSettings commonSettings, MusgraveSettings musgraveSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<MusgraveGeneratorImpl>(ctx, commonSettings, musgraveSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<MusgraveGeneratorImpl>(ctx, commonSettings, musgraveSettings);
 }
 
 HG_API Generator createCoordinateAxisGenerator(Context ctx, CommonSettings commonSettings, CoordinateAxisSettings axisSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<CoordinateAxisGeneratorImpl>(ctx, commonSettings, axisSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<CoordinateAxisGeneratorImpl>(ctx, commonSettings, axisSettings);
 }
 
 HG_API Generator createDomainWarpGenerator(Context ctx, CommonSettings commonSettings, DomainWarpSettings warpSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<DomainWarpGeneratorImpl>(ctx, commonSettings, warpSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<DomainWarpGeneratorImpl>(ctx, commonSettings, warpSettings);
 }
 
 HG_API Generator createGradientGenerator(Context ctx, CommonSettings commonSettings, GradientSettings gradientSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<GradientGeneratorImpl>(ctx, commonSettings, gradientSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<GradientGeneratorImpl>(ctx, commonSettings, gradientSettings);
 }
 
 HG_API Generator createCombineGenerator(Context ctx, CommonSettings commonSettings, CombineSettings combineSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<CombineGeneratorImpl>(ctx, commonSettings, combineSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<CombineGeneratorImpl>(ctx, commonSettings, combineSettings);
 }
 
 HG_API Generator createConstantGenerator(Context ctx, CommonSettings commonSettings, ConstantSettings constantSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<ConstantGeneratorImpl>(ctx, commonSettings, constantSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<ArithmeticGeneratorImpl>(ctx, commonSettings, constantSettings);
 }
 
 HG_API Generator createSubtractGenerator(Context ctx, CommonSettings commonSettings, SubtractSettings subtractSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<SubtractGeneratorImpl>(ctx, commonSettings, subtractSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<ArithmeticGeneratorImpl>(ctx, commonSettings, subtractSettings);
 }
 
 HG_API Generator createMultiplyGenerator(Context ctx, CommonSettings commonSettings, MultiplySettings multiplySettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<MultiplyGeneratorImpl>(ctx, commonSettings, multiplySettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<ArithmeticGeneratorImpl>(ctx, commonSettings, multiplySettings);
 }
 
 HG_API Generator createGrenierGenerator(Context ctx, CommonSettings commonSettings, GrenierSettings grenierSettings) {
-	if (!ctx) return nullptr;
-	try { return ctx->registerGenerator(std::make_shared<GrenierGeneratorImpl>(ctx, commonSettings, grenierSettings)); }
-	catch (const std::exception&) { return nullptr; }
+	return create<GrenierGeneratorImpl>(ctx, commonSettings, grenierSettings);
 }
 
 HG_API Generator createBPGenerator(Context ctx, CommonSettings commonSettings, BPGeneratorSettings bpSettings) {
