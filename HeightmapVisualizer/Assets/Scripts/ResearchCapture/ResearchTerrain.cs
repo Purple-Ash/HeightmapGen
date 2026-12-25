@@ -1,12 +1,9 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
-using System.Text;
-using System.Threading.Tasks;
 using Stopwatch = System.Diagnostics.Stopwatch;
-using UnityEditor;
 using UnityEngine;
-using static TerrainStudyCapture;
+using static CaptureUtilities;
 
 // One immutable recipe per source. Only one native context and mesh are live during generation.
 internal sealed class ResearchTerrain
@@ -36,7 +33,7 @@ internal sealed class ResearchTerrain
         Check((long)w * h <= 4194304, $"{file} exceeds the 4,194,304 vertex capture limit.");
         footprint = size;
         Data = new Info {
-            file = file, graphSha256 = Digest(Encoding.UTF8.GetBytes(preset.Json)),
+            file = file, graphSha256 = Digest(preset.Json),
             resolution = g.Resolution, chunksX = g.Width, chunksZ = g.Height,
             startX = g.StartX, startZ = g.StartY, width = w, depth = h,
             spacingX = size.x / (w - 1), spacingZ = size.y / (h - 1),
@@ -61,38 +58,6 @@ internal sealed class ResearchTerrain
         finally { HeightmapGenAPI.destroyContext(ctx); }
     }
 
-    // A Blender request can evaluate nine hydraulic maps. Keep pumping the progress
-    // dialog and never release the native context while a read is in flight.
-    private static void Read(IntPtr output, int x, int z, float[] pixels, Stopwatch generation, Action poll)
-    {
-        // Reads are serial. Start inside the worker so scheduling and progress polling
-        // cannot add time between chunks. The native call includes downstream tile dependencies.
-        void GenerateChunk()
-        {
-            generation.Start();
-            try { TerrainPreset.Read(output, x, z, pixels); }
-            finally { generation.Stop(); }
-        }
-
-        poll();
-        if (Application.isBatchMode)
-        {
-            GenerateChunk();
-            return;
-        }
-        var read = Task.Run(GenerateChunk);
-        try
-        {
-            while (!((IAsyncResult)read).AsyncWaitHandle.WaitOne(150)) poll();
-        }
-        finally
-        {
-            if (!read.IsCompleted)
-                EditorUtility.DisplayProgressBar("Cancelling", "Waiting for the current native chunk to finish…", 1);
-            read.GetAwaiter().GetResult();
-        }
-    }
-
     public void Build(Mesh mesh, bool ridges, string archive, Action<int, int> progress)
     {
         var d = Data;
@@ -115,7 +80,9 @@ internal sealed class ResearchTerrain
             for (int x = 0; x < d.chunksX; x++)
             {
                 int index = z * d.chunksX + x;
-                Read(output, d.startX + x, d.startZ + z, pixels, generation, () => progress(index, d.chunksX * d.chunksZ));
+                int cx = d.startX + x, cz = d.startZ + z;
+                RunTimed(generation, () => TerrainPreset.Read(output, cx, cz, pixels),
+                    () => progress(index, d.chunksX * d.chunksZ));
                 if (chunks != null) chunks.Write(Floats(pixels), 0, pixels.Length * sizeof(float));
                 for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)

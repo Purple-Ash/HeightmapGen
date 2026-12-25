@@ -6,7 +6,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using static TerrainStudyCapture;
+using static CaptureUtilities;
 using Object = UnityEngine.Object;
 
 // Run with -batchmode -quit -executeMethod ResearchCaptureChecks.Run and graphics enabled.

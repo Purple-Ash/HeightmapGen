@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
-using static TerrainStudyCapture;
+using static CaptureUtilities;
 
 // Benchmark settings. Grid sizes live here and never change the JSON presets.
 public sealed class TimeCaptureProfile : ScriptableObject
@@ -40,7 +40,7 @@ public sealed class TimeCaptureProfile : ScriptableObject
     public string outputFolder = "TimeCaptures";
 
     internal Entry[] Selected => entries.Where(e => e.run).ToArray();
-    internal string RootFolder => Path.GetFullPath(Path.Combine(Application.dataPath, "..", outputFolder));
+    internal string RootFolder => ProjectPath(outputFolder);
 
     // Model Erosion has 128-sample chunks, so 4 × 4 of them fill one grid cell.
     internal static int ChunksPerCell(int resolution) => Math.Max(1, CellSamples / resolution);

@@ -7,16 +7,17 @@ using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
 
-public sealed class TimeCaptureWindow : EditorWindow
+public sealed class TimeCaptureWindow : CaptureWindow<TimeCaptureProfile>
 {
-    [SerializeField] private TimeCaptureProfile settings;
-    [SerializeField] private TimeCaptureProfile saved;
     [SerializeField] private string allGrids = TimeCaptureProfile.DefaultGrids;
     [SerializeField] private int allRepetitions = 10;
     private readonly Dictionary<string, int> resolutions = new();
-    private Vector2 scroll;
-    private string result, message;
-    private MessageType level;
+
+    protected override string Kind => "time";
+    protected override string DefaultFileName => "Time-Profile";
+    protected override void AfterLoad() => Refresh();
+    // Store only the selected presets.
+    protected override void BeforeSave(TimeCaptureProfile copy) => copy.entries.RemoveAll(e => !e.run);
 
     [MenuItem("Tools/Terrain/Time Capture")]
     public static void Open()
@@ -27,28 +28,21 @@ public sealed class TimeCaptureWindow : EditorWindow
 
     private void OnEnable()
     {
-        if (!settings) settings = CreateInstance<TimeCaptureProfile>();
+        if (!settings) settings = CreateDefaults();
         Refresh();
         EditorApplication.projectChanged += Refresh;
     }
 
     private void OnDisable() => EditorApplication.projectChanged -= Refresh;
 
-    private void OnDestroy()
-    {
-        if (settings && !EditorUtility.IsPersistent(settings)) DestroyImmediate(settings);
-    }
-
     // List every preset. New files start unticked, so opening a profile never adds work to it.
     private void Refresh()
     {
         resolutions.Clear();
-        string path = Path.Combine(Application.streamingAssetsPath, "Presets");
-        var files = Directory.Exists(path) ? Directory.GetFiles(path, "*.json") : Array.Empty<string>();
-        foreach (string file in files)
+        foreach (string name in CaptureUtilities.PresetFiles())
         {
-            string name = Path.GetFileName(file);
-            try { resolutions[name] = (int?)JObject.Parse(File.ReadAllText(file))["export"]?["resolution"] ?? 127; }
+            string path = TerrainPreset.FilePath(name, Application.streamingAssetsPath);
+            try { resolutions[name] = (int?)JObject.Parse(File.ReadAllText(path))["export"]?["resolution"] ?? 127; }
             catch (Exception ex) { Debug.LogWarning($"{name}: {ex.Message}"); }
             if (!settings.entries.Exists(e => string.Equals(e.file, name, StringComparison.OrdinalIgnoreCase)))
                 settings.entries.Add(new TimeCaptureProfile.Entry { file = name, run = false });
@@ -57,63 +51,14 @@ public sealed class TimeCaptureWindow : EditorWindow
         Repaint();
     }
 
-    private void Load(TimeCaptureProfile asset)
-    {
-        DestroyImmediate(settings);
-        saved = asset;
-        settings = asset ? Instantiate(asset) : CreateInstance<TimeCaptureProfile>();
-        message = null;
-        Refresh();
-    }
-
-    private void Save()
-    {
-        string path = EditorUtility.SaveFilePanelInProject("Save time profile",
-            saved ? saved.name : "Time-Profile", "asset", "Choose a profile path in Assets.");
-        if (string.IsNullOrEmpty(path)) return;
-        var existing = AssetDatabase.LoadMainAssetAtPath(path);
-        if (existing && !(existing is TimeCaptureProfile))
-        {
-            EditorUtility.DisplayDialog("Cannot save profile", "Choose a new file or a time profile.", "OK");
-            return;
-        }
-        // Store only the selected presets.
-        var copy = Instantiate(settings);
-        copy.entries.RemoveAll(e => !e.run);
-        if (existing)
-        {
-            saved = (TimeCaptureProfile)existing;
-            Undo.RecordObject(saved, "Update time profile");
-            EditorUtility.CopySerialized(copy, saved);
-            saved.name = Path.GetFileNameWithoutExtension(path);
-            EditorUtility.SetDirty(saved);
-            DestroyImmediate(copy);
-        }
-        else
-        {
-            AssetDatabase.CreateAsset(copy, path);
-            saved = copy;
-        }
-        AssetDatabase.SaveAssetIfDirty(saved);
-    }
-
     private void Execute()
     {
         result = null;
-        try
+        Attempt(() =>
         {
             TerrainTimeCapture.Run(settings, folder => result = folder);
             (message, level) = ("Finished. Results are in times.csv and chunk_times.csv.", MessageType.Info);
-        }
-        catch (OperationCanceledException)
-        {
-            (message, level) = ("Cancelled. Completed runs were saved.", MessageType.Warning);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogException(ex);
-            (message, level) = (ex.Message, MessageType.Error);
-        }
+        }, "Cancelled. Completed runs were saved.");
         GUIUtility.ExitGUI();
     }
 
@@ -137,18 +82,7 @@ public sealed class TimeCaptureWindow : EditorWindow
 
     private void OnGUI()
     {
-        using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
-        {
-            var selected = (TimeCaptureProfile)EditorGUILayout.ObjectField(saved, typeof(TimeCaptureProfile), false);
-            if (selected != saved) { Load(selected); GUIUtility.ExitGUI(); }
-            using (new EditorGUI.DisabledScope(!saved))
-                if (GUILayout.Button("Reload", EditorStyles.toolbarButton, GUILayout.Width(55))) Load(saved);
-            if (GUILayout.Button("Save profile…", EditorStyles.toolbarButton, GUILayout.Width(90)))
-            {
-                Save();
-                GUIUtility.ExitGUI();
-            }
-        }
+        DrawToolbar();
         using (var view = new EditorGUILayout.ScrollViewScope(scroll))
         {
             scroll = view.scrollPosition;

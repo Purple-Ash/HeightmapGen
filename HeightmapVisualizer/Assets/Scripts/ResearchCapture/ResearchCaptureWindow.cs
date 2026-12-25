@@ -6,20 +6,20 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
-public sealed class ResearchCaptureWindow : EditorWindow
+public sealed class ResearchCaptureWindow : CaptureWindow<ResearchCaptureProfile>
 {
-    [SerializeField] private ResearchCaptureProfile settings;
-    [SerializeField] private ResearchCaptureProfile saved;
-    private Vector2 scroll;
     private string[] files;
     private readonly Dictionary<string, List<TerrainPreset.Input>> graphInputs = new();
     private readonly Dictionary<string, string> inputErrors = new();
     private TerrainVisualization[] styles;
     private int previewSource, previewStyle;
     private bool showLighting, showSources = true, showStyles = true;
-    private string result, message, dimensions;
-    private MessageType level;
+    private string dimensions;
     private readonly List<Texture2D> previews = new List<Texture2D>();
+
+    protected override string Kind => "research";
+    protected override string DefaultFileName => "Research Profile";
+    protected override ResearchCaptureProfile CreateDefaults() => ResearchCaptureProfile.Defaults();
 
     [MenuItem("Tools/Terrain/Research Capture")]
     public static void Open()
@@ -30,7 +30,7 @@ public sealed class ResearchCaptureWindow : EditorWindow
 
     private void OnEnable()
     {
-        if (!settings) settings = ResearchCaptureProfile.Defaults();
+        if (!settings) settings = CreateDefaults();
         RefreshSources();
         EditorApplication.projectChanged += RefreshSources;
         EditorApplication.hierarchyChanged += RefreshSources;
@@ -43,11 +43,6 @@ public sealed class ResearchCaptureWindow : EditorWindow
         ClearPreviews();
     }
 
-    private void OnDestroy()
-    {
-        if (settings && !EditorUtility.IsPersistent(settings)) DestroyImmediate(settings);
-    }
-
     private void ClearPreviews()
     {
         dimensions = null;
@@ -58,9 +53,7 @@ public sealed class ResearchCaptureWindow : EditorWindow
     private void RefreshSources()
     {
         dimensions = null;
-        string path = Path.Combine(Application.streamingAssetsPath, "Presets");
-        files = Directory.Exists(path) ? Directory.GetFiles(path, "*.json").Select(Path.GetFileName)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>();
+        files = CaptureUtilities.PresetFiles();
         graphInputs.Clear();
         inputErrors.Clear();
         foreach (string file in files)
@@ -72,41 +65,10 @@ public sealed class ResearchCaptureWindow : EditorWindow
         Repaint();
     }
 
-    private void Load(ResearchCaptureProfile asset)
+    protected override void AfterLoad()
     {
         ClearPreviews();
-        DestroyImmediate(settings);
-        saved = asset;
-        settings = asset ? Instantiate(asset) : ResearchCaptureProfile.Defaults();
         previewSource = previewStyle = 0;
-        message = null;
-    }
-
-    private void Save()
-    {
-        string path = EditorUtility.SaveFilePanelInProject("Save research profile",
-            saved ? saved.name : "Research Profile", "asset", "Choose a profile path in Assets.");
-        if (string.IsNullOrEmpty(path)) return;
-        var existing = AssetDatabase.LoadMainAssetAtPath(path);
-        if (existing && !(existing is ResearchCaptureProfile))
-        {
-            EditorUtility.DisplayDialog("Cannot save profile", "Choose a new file or a research profile.", "OK");
-            return;
-        }
-        if (existing)
-        {
-            saved = (ResearchCaptureProfile)existing;
-            Undo.RecordObject(saved, "Update research profile");
-            EditorUtility.CopySerialized(settings, saved);
-            saved.name = Path.GetFileNameWithoutExtension(path);
-            EditorUtility.SetDirty(saved);
-        }
-        else
-        {
-            saved = Instantiate(settings);
-            AssetDatabase.CreateAsset(saved, path);
-        }
-        AssetDatabase.SaveAssetIfDirty(saved);
     }
 
     private void OpenRun()
@@ -333,44 +295,25 @@ public sealed class ResearchCaptureWindow : EditorWindow
         finally { DestroyImmediate(p); }
     }
 
-    private void Execute(bool preview)
+    private void Generate()
+    {
+        result = TerrainResearchCapture.Run(settings);
+        (message, level) = ($"Saved {settings.Count} images to {result}", MessageType.Info);
+    }
+
+    private void Execute(Action work)
     {
         ClearPreviews();
-        try
-        {
-            if (preview) Preview();
-            else
-            {
-                result = TerrainResearchCapture.Run(settings);
-                message = $"Saved {settings.Count} images to {result}";
-                level = MessageType.Info;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            message = "Cancelled. Partial images remain in the incomplete folder.";
-            level = MessageType.Warning;
-        }
-        catch (Exception ex)
-        {
-            Debug.LogException(ex);
-            message = ex.Message;
-            level = MessageType.Error;
-        }
+        Attempt(work, "Cancelled. Partial images remain in the incomplete folder.");
     }
 
     private void OnGUI()
     {
-        using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+        DrawToolbar(() =>
         {
-            var profile = (ResearchCaptureProfile)EditorGUILayout.ObjectField(saved, typeof(ResearchCaptureProfile), false);
-            if (profile != saved) Load(profile);
-            using (new EditorGUI.DisabledScope(!saved))
-                if (GUILayout.Button("Reload", EditorStyles.toolbarButton)) Load(saved);
             if (GUILayout.Button("Open run…", EditorStyles.toolbarButton)) OpenRun();
-            if (GUILayout.Button("Save profile…", EditorStyles.toolbarButton)) Save();
             if (GUILayout.Button("Defaults", EditorStyles.toolbarButton)) Load(null);
-        }
+        });
         using (var panel = new EditorGUILayout.ScrollViewScope(scroll))
         {
             scroll = panel.scrollPosition;
@@ -394,9 +337,9 @@ public sealed class ResearchCaptureWindow : EditorWindow
             cameras > 10000 || settings.generators.Count == 0 || settings.visualizations.Count == 0))
         using (new EditorGUILayout.HorizontalScope())
         {
-            if (GUILayout.Button(cameras > 16 ? "Preview first 16" : "Preview cameras", GUILayout.Height(30))) Execute(true);
+            if (GUILayout.Button(cameras > 16 ? "Preview first 16" : "Preview cameras", GUILayout.Height(30))) Execute(Preview);
             long count = (long)settings.generators.Count * settings.visualizations.Count * cameras;
-            if (GUILayout.Button($"Generate {Math.Max(0, count)} PNGs", GUILayout.Height(30))) Execute(false);
+            if (GUILayout.Button($"Generate {Math.Max(0, count)} PNGs", GUILayout.Height(30))) Execute(Generate);
         }
         if (result != null && GUILayout.Button("Show last run")) EditorUtility.RevealInFinder(result);
     }

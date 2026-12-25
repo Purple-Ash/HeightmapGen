@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
-using static TerrainStudyCapture;
+using static CaptureUtilities;
 
 public sealed class ResearchCaptureProfile : ScriptableObject
 {
@@ -134,6 +134,6 @@ public sealed class ResearchCaptureProfile : ScriptableObject
         Check(!string.IsNullOrWhiteSpace(outputFolder), "Select an output folder.");
     }
 
-    internal string RootFolder => Path.GetFullPath(Path.Combine(Application.dataPath, "..", outputFolder));
+    internal string RootFolder => ProjectPath(outputFolder);
 }
 #endif

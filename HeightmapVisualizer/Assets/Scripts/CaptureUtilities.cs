@@ -1,23 +1,32 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
-// Shared rendering helpers for Research Capture. Rendering uses a separate
+// Shared by Research Capture and Time Capture. Rendering uses a separate
 // preview scene and never edits the user's scene.
-public static class TerrainStudyCapture
+public static class CaptureUtilities
 {
+    internal static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+
     internal static string Digest(byte[] bytes)
     {
         using var sha = SHA256.Create();
-        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        return Hex(sha.ComputeHash(bytes));
     }
+
+    internal static string Digest(string text) => Digest(Encoding.UTF8.GetBytes(text));
 
     internal static byte[] Floats(float[] data)
     {
@@ -36,6 +45,86 @@ public static class TerrainStudyCapture
     internal static void Check(bool valid, string message)
     {
         if (!valid) throw new InvalidDataException(message);
+    }
+
+    internal static string[] PresetFiles()
+    {
+        string path = Path.Combine(Application.streamingAssetsPath, "Presets");
+        return Directory.Exists(path) ? Directory.GetFiles(path, "*.json").Select(Path.GetFileName)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>();
+    }
+
+    // Relative output folders start at the Unity project root.
+    internal static string ProjectPath(string folder) => Path.GetFullPath(Path.Combine(Application.dataPath, "..", folder));
+
+    internal static string CreateRunFolder(string root) => Directory.CreateDirectory(Path.Combine(root,
+        DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8))).FullName;
+
+    internal static string Csv(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+
+    internal static StreamWriter CreateCsv(string folder, string name, string header)
+    {
+        var file = new StreamWriter(Path.Combine(folder, name), false, new UTF8Encoding(false));
+        file.WriteLine(header);
+        return file;
+    }
+
+    internal static void ShowProgress(string title, string message, double fraction)
+    {
+        if (!Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(title, message, (float)fraction))
+            throw new OperationCanceledException();
+    }
+
+    // Runs native work on one worker so the editor can show progress. The timer starts inside
+    // the worker, so scheduling and polling are not measured. Never returns while work is running,
+    // because the caller may release the native context.
+    internal static void RunTimed(Stopwatch timer, Action work, Action poll)
+    {
+        void Measure()
+        {
+            timer.Start();
+            try { work(); }
+            finally { timer.Stop(); }
+        }
+
+        poll();
+        if (Application.isBatchMode) { Measure(); return; }
+        var task = Task.Run(Measure);
+        try
+        {
+            while (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(250)) poll();
+        }
+        finally
+        {
+            if (!task.IsCompleted)
+                EditorUtility.DisplayProgressBar("Cancelling", "Waiting for the current chunk to finish…", 1);
+            task.GetAwaiter().GetResult();
+        }
+    }
+
+    // Takes ownership of the copy. Returns null if another kind of asset is in the way.
+    internal static T SaveProfile<T>(T copy, string path, string kind) where T : ScriptableObject
+    {
+        var existing = AssetDatabase.LoadMainAssetAtPath(path);
+        var asset = existing as T;
+        if (!existing)
+        {
+            AssetDatabase.CreateAsset(copy, path);
+            asset = copy;
+        }
+        else
+        {
+            if (asset)
+            {
+                Undo.RecordObject(asset, $"Update {kind} profile");
+                EditorUtility.CopySerialized(copy, asset);
+                asset.name = Path.GetFileNameWithoutExtension(path);
+                EditorUtility.SetDirty(asset);
+            }
+            Object.DestroyImmediate(copy);
+        }
+        if (asset) AssetDatabase.SaveAssetIfDirty(asset);
+        return asset;
     }
 
     internal static void SetGeometry(Mesh mesh, float[] heights, int w, float spacingX, float spacingZ, float heightUnits)

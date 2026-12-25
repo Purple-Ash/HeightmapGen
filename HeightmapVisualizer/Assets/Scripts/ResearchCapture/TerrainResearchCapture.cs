@@ -3,11 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using static TerrainStudyCapture;
+using static CaptureUtilities;
 using Object = UnityEngine.Object;
 
 public static class TerrainResearchCapture
@@ -51,16 +50,7 @@ public static class TerrainResearchCapture
         finally { Object.DestroyImmediate(p); }
     }
 
-    private static string Csv(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
-
-    internal static StreamWriter OpenGenerationReport(string archive)
-    {
-        var report = new StreamWriter(Path.Combine(archive, "generation_times.csv"), false, new UTF8Encoding(false));
-        report.WriteLine("generator,generation_seconds,chunks_x,chunks_z,chunk_resolution,samples_x,samples_z,graph_sha256,height_sha256");
-        return report;
-    }
-
-    internal static void RecordGeneration(StreamWriter report, ResearchTerrain.Info d)
+    private static void RecordGeneration(StreamWriter report, ResearchTerrain.Info d)
     {
         report.WriteLine(FormattableString.Invariant(
             $"{Csv(d.file)},{d.generationSeconds:F7},{d.chunksX},{d.chunksZ},{d.resolution},{d.width},{d.depth},{d.graphSha256},{d.heightSha256}"));
@@ -93,11 +83,7 @@ public static class TerrainResearchCapture
         }
     }
 
-    private static void Progress(string message, float fraction)
-    {
-        if (!Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(
-                "Research capture", message, fraction)) throw new OperationCanceledException();
-    }
+    private static void Progress(string message, float fraction) => ShowProgress("Research capture", message, fraction);
 
     private static void Snapshot(ResearchCaptureProfile p, ResearchCaptureProfile.Pose[] poses,
         ResearchTerrain[] terrains, Metadata metadata, string archive)
@@ -142,15 +128,15 @@ public static class TerrainResearchCapture
             var meta = new Metadata { footprint = size, imageCount = total, sources = terrains.Select(t => t.Data).ToArray() };
             if (preview == null)
             {
-                folder = Path.Combine(p.RootFolder, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" +
-                    Guid.NewGuid().ToString("N").Substring(0, 8));
+                folder = CreateRunFolder(p.RootFolder);
                 archive = Directory.CreateDirectory(Path.Combine(folder, "private")).FullName;
                 images = Directory.CreateDirectory(Path.Combine(folder, "incomplete")).FullName;
                 Snapshot(p, poses, terrains, meta, archive);
             }
-            using var csv = archive == null ? null : new StreamWriter(Path.Combine(archive, "mapping.csv"), false, new UTF8Encoding(false));
-            using var timings = archive == null ? null : OpenGenerationReport(archive);
-            csv?.WriteLine("file,generator,visualization,pose,elevation,azimuth,camera_seed,spacing_x,spacing_z,height_scale,height_sha256,png_sha256,height_units");
+            using var csv = archive == null ? null : CreateCsv(archive, "mapping.csv",
+                "file,generator,visualization,pose,elevation,azimuth,camera_seed,spacing_x,spacing_z,height_scale,height_sha256,png_sha256,height_units");
+            using var timings = archive == null ? null : CreateCsv(archive, "generation_times.csv",
+                "generator,generation_seconds,chunks_x,chunks_z,chunk_resolution,samples_x,samples_z,graph_sha256,height_sha256");
             foreach (var terrain in terrains)
             {
                 var d = terrain.Data;

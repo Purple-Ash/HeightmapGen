@@ -5,10 +5,9 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
 using UnityEditor;
 using UnityEngine;
-using static TerrainStudyCapture;
+using static CaptureUtilities;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 // Measures native generation time on one thread. No meshes, images or changes to presets.
@@ -77,33 +76,6 @@ public static class TerrainTimeCapture
         return Digest(dll);
     }
 
-    private static string Csv(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
-
-    // Runs on one worker so the editor can show progress. The native context has no workers of its own.
-    private static void Time(Stopwatch timer, Action work, Action poll)
-    {
-        void Measure()
-        {
-            timer.Start();
-            try { work(); }
-            finally { timer.Stop(); }
-        }
-
-        poll();
-        if (Application.isBatchMode) { Measure(); return; }
-        var task = Task.Run(Measure);
-        try
-        {
-            while (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(250)) poll();
-        }
-        finally
-        {
-            if (!task.IsCompleted)
-                EditorUtility.DisplayProgressBar("Cancelling", "Waiting for the current chunk to finish…", 1);
-            task.GetAwaiter().GetResult();
-        }
-    }
-
     // A fresh context per run keeps Blender's cached neighbours from leaking into the next measurement.
     private static Result Measure(Source source, int startX, int startZ, int chunksX, int chunksZ,
         Action<int> progress, Action<int, int, double> chunkDone)
@@ -115,7 +87,7 @@ public static class TerrainTimeCapture
         try
         {
             var output = IntPtr.Zero;
-            Time(setup, () => {
+            RunTimed(setup, () => {
                 ctx = HeightmapGenAPI.createContext(0);
                 Check(ctx != IntPtr.Zero, "Could not create generator context.");
                 output = source.Preset.Create(ctx, false);
@@ -128,7 +100,7 @@ public static class TerrainTimeCapture
             {
                 int cx = x, cz = z, index = done;
                 double before = generation.Elapsed.TotalSeconds;
-                Time(generation, () => TerrainPreset.Read(output, cx, cz, pixels), () => progress(index));
+                RunTimed(generation, () => TerrainPreset.Read(output, cx, cz, pixels), () => progress(index));
                 chunkDone?.Invoke(x, z, generation.Elapsed.TotalSeconds - before);
                 hash.AppendData(Floats(pixels));
                 done++;
@@ -137,7 +109,7 @@ public static class TerrainTimeCapture
         finally { if (ctx != IntPtr.Zero) HeightmapGenAPI.destroyContext(ctx); }
         return new Result {
             Setup = setup.Elapsed.TotalSeconds, Generation = generation.Elapsed.TotalSeconds,
-            Hash = BitConverter.ToString(hash.GetHashAndReset()).Replace("-", "").ToLowerInvariant()
+            Hash = Hex(hash.GetHashAndReset())
         };
     }
 
@@ -165,11 +137,7 @@ public static class TerrainTimeCapture
             ? $"{t.Minutes} min {t.Seconds} s" : $"{t.Seconds} s";
     }
 
-    private static void Show(string message, double fraction)
-    {
-        if (!Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(
-                "Time capture", message, (float)fraction)) throw new OperationCanceledException();
-    }
+    private static void Show(string message, double fraction) => ShowProgress("Time capture", message, fraction);
 
     // Rows are flushed after every run, so cancelling keeps everything measured so far.
     internal static void Run(TimeCaptureProfile p, Action<string> folderCreated)
@@ -186,15 +154,13 @@ public static class TerrainTimeCapture
             var sources = p.Selected.Select(entry => {
                 var preset = new TerrainPreset(entry.file, Application.streamingAssetsPath);
                 return new Source {
-                    Entry = entry, Preset = preset, GraphHash = Digest(Encoding.UTF8.GetBytes(preset.Json)),
+                    Entry = entry, Preset = preset, GraphHash = Digest(preset.Json),
                     ChunksPerCell = TimeCaptureProfile.ChunksPerCell(preset.Window.Resolution)
                 };
             }).ToArray();
             var jobs = Plan(sources, p.orderSeed);
 
-            folder = Path.Combine(p.RootFolder, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" +
-                Guid.NewGuid().ToString("N").Substring(0, 8));
-            Directory.CreateDirectory(folder);
+            folder = CreateRunFolder(p.RootFolder);
             folderCreated?.Invoke(folder);
             File.WriteAllText(Path.Combine(folder, "profile.json"), EditorJsonUtility.ToJson(p, true));
             environment.plannedRuns = jobs.Count;
@@ -211,13 +177,11 @@ public static class TerrainTimeCapture
                 }
 
             var hashes = new Dictionary<(string, int), string>();
-            var encoding = new UTF8Encoding(false);
-            using var times = new StreamWriter(Path.Combine(folder, "times.csv"), false, encoding);
-            using var chunkTimes = new StreamWriter(Path.Combine(folder, "chunk_times.csv"), false, encoding);
-            times.WriteLine("run,started_utc,preset,grid,repetition,setup_seconds,generation_seconds,seconds_per_chunk," +
+            using var times = CreateCsv(folder, "times.csv",
+                "run,started_utc,preset,grid,repetition,setup_seconds,generation_seconds,seconds_per_chunk," +
                 "ns_per_sample,chunks_x,chunks_z,chunk_resolution,start_x,start_z,samples,blended,generator_threads," +
                 "onnx_threads,cpu,graph_sha256,chunks_sha256");
-            chunkTimes.WriteLine("run,preset,grid,repetition,chunk_x,chunk_z,seconds");
+            using var chunkTimes = CreateCsv(folder, "chunk_times.csv", "run,preset,grid,repetition,chunk_x,chunk_z,seconds");
             for (int i = 0; i < jobs.Count; i++)
             {
                 var job = jobs[i];
