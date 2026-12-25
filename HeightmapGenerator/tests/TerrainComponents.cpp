@@ -1,0 +1,75 @@
+#include "HeightmapGenAPI.h"
+#include <gtest/gtest.h>
+#include <array>
+#include <cmath>
+
+namespace {
+class TerrainComponents : public testing::Test {
+  protected:
+	Context ctx = createContext(2);
+	CommonSettings common{22, 0.02f, 1, 17, false, HG_LAYER_RIDGE_MAP};
+	void TearDown() override { destroyContext(ctx); }
+};
+
+TEST_F(TerrainComponents, ScalarRoutingSurvivesParentReleaseAndChunkOrder) {
+	auto noise = createScalarNoiseGenerator(ctx, common, {});
+	TerrainComponentSettings surface{TerrainOp::Surface, {noise}};
+	auto slopes = createTerrainComponent(ctx, common, surface);
+	ASSERT_NE(slopes, nullptr);
+	TerrainComponentSettings pack{TerrainOp::Pack, {slopes, slopes}, {2, 1}};
+	common.cacheable = true;
+	auto result = createTerrainComponent(ctx, common, pack);
+	ASSERT_NE(result, nullptr);
+	ASSERT_EQ(getOutputStride(result), 2);
+	std::array<float, 17 * 17 * 2> expected{}, actual{};
+	for (int x = 0; x < 17; ++x)
+		for (int y = 0; y < 17; ++y) {
+			const int i = 2 * (x * 17 + y);
+			float value[2];
+			getPointData(slopes, x - 16, y, value);
+			EXPECT_EQ(value[0], getPoint(noise, x - 16, y));
+			expected[i] = float((double(getPoint(noise, x - 16, y + 1)) - getPoint(noise, x - 16, y - 1)) /
+								2 / common.scale);
+			expected[i + 1] =
+				float((double(getPoint(noise, x - 15, y)) - getPoint(noise, x - 17, y)) / 2 / common.scale);
+		}
+	destroyGenerator(noise);
+	destroyGenerator(slopes);
+	requestChunk(result, 0, 0);
+	getChunk(result, -1, 0, actual.data());
+	EXPECT_EQ(expected, actual);
+}
+
+TEST_F(TerrainComponents, RejectsInvalidEdgesAndParameters) {
+	TerrainComponentSettings settings{TerrainOp::Select};
+	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
+	settings.inputs[0] = createConstantGenerator(ctx, common, {0.4f});
+	settings.ports[0] = 1;
+	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
+	settings.ports[0] = 0;
+	settings.operation = TerrainOp::Clamp;
+	settings.parameters[0] = 1;
+	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
+	settings.parameters[0] = NAN;
+	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
+	settings.operation = TerrainOp(-1);
+	EXPECT_EQ(createTerrainComponent(ctx, common, settings), nullptr);
+}
+
+TEST_F(TerrainComponents, DeltaIsInOutputUnits) {
+	CommonSettings baseCommon = common;
+	baseCommon.amplitude = 2;
+	auto base = createScalarNoiseGenerator(ctx, baseCommon, {});
+	common.amplitude = 3;
+	auto g = createGrenierGenerator(ctx, common, {base});
+	auto j = createErosionFilterGenerator(ctx, common, {base});
+	for (auto original : {g, j}) {
+		ASSERT_NE(original, nullptr);
+		auto delta = createTerrainComponent(ctx, common, {TerrainOp::Select, {original}, {2}});
+		ASSERT_NE(delta, nullptr);
+		EXPECT_EQ(getOutputStride(delta), 1);
+		EXPECT_NEAR(getPoint(original, 31, -13), getPoint(base, 31, -13) * 1.5 + getPoint(delta, 31, -13),
+					1e-6);
+	}
+}
+} // namespace

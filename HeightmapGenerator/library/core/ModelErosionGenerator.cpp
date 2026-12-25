@@ -5,7 +5,11 @@
 
 ModelErosionGeneratorImpl::ModelErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& commonSettings, const ModelErosionSettings& modelErosionSettings)
 	: OnnxGeneratorImpl(ctx, commonSettings, modelErosionSettings.modelPath), baseGenerator(ctx->getGenerator(modelErosionSettings.baseGeneratorImpl)) {
-	if (!baseGenerator) {
+	if (inputTensorShape.size() != 4 || inputTensorShape[0] != 1 || inputTensorShape[1] != 1
+        || inputTensorShape[2] != inputTensorShape[3] || inputTensorShape[2] < settings.resolution
+        || (inputTensorShape[2] - settings.resolution) % 2 != 0)
+        throw std::invalid_argument("Model erosion requires a square, centered input with matching margins");
+    if (!baseGenerator) {
 		throw std::invalid_argument("Model erosion generator requires a base generator");
 	}
 }

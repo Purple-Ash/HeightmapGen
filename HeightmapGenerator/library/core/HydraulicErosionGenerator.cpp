@@ -101,7 +101,7 @@ void erodeHeightmap(std::vector<float>& heightmap, int32_t width, int32_t height
 			dirX = dirX * settings.inertia - oldSample.gradientX * (1.0f - settings.inertia);
 			dirY = dirY * settings.inertia - oldSample.gradientY * (1.0f - settings.inertia);
 			const float directionLength = std::sqrt(dirX * dirX + dirY * dirY);
-			if (directionLength <= 0) {
+			if (!std::isfinite(directionLength) || directionLength <= 0) {
 				break;
 			}
 

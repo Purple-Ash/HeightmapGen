@@ -1,7 +1,9 @@
 #include "Generators.h"
 #include "Helpers.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <span>
 
@@ -9,12 +11,22 @@ GeneratorImpl::GeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) :
 
 GeneratorImpl::~GeneratorImpl() = default;
 
+uint32_t GeneratorImpl::getOutputLayerMask() const { return 0; }
+uint32_t GeneratorImpl::outputLayerMask() const { return getOutputLayerMask(); }
+int32_t GeneratorImpl::getOutputStride() const { return 1 + std::popcount(getOutputLayerMask()); }
+
+void GeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
+	buffer[0] = getHeight(pos);
+}
+
 void GeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buffer) {
 	int32_t stride = std::max(settings.resolution - 1, 1);
+	const int32_t outputStride = getOutputStride();
 	Vec2Int origin = chunkPos * stride;
 	for (int32_t x = 0; x < settings.resolution; x++) {
 		for (int32_t y = 0; y < settings.resolution; y++) {
-			buffer[x * settings.resolution + y] = getHeight(origin + Vec2Int{x, y});
+			samplePointData(origin + Vec2Int{x, y},
+				buffer + (size_t(x) * settings.resolution + y) * outputStride);
 		}
 	}
 }
@@ -57,6 +69,19 @@ float GeneratorImpl::getPoint(Vec2Int pos, bool forceSingleThreaded) {
 	return getHeight(pos);
 }
 
+void GeneratorImpl::getPointData(Vec2Int pos, float* buffer, bool forceSingleThreaded) {
+	if (!buffer) return;
+	if (settings.cacheable) {
+		auto data = getChunkData(pointToChunk(pos), forceSingleThreaded);
+		const auto stride = std::max(settings.resolution - 1, 1);
+		const auto local = pos - pointToChunk(pos) * stride;
+		const size_t index = (size_t(local.x) * settings.resolution + local.y) * getOutputStride();
+		std::copy_n(data->data.data() + index, getOutputStride(), buffer);
+		return;
+	}
+	samplePointData(pos, buffer);
+}
+
 void GeneratorImpl::runChunkJob(Vec2Int pos, std::shared_ptr<ChunkData> chunk, bool alreadyStarted) {
 	if (!alreadyStarted) {
 		std::lock_guard lock(dataMutex);
@@ -66,9 +91,15 @@ void GeneratorImpl::runChunkJob(Vec2Int pos, std::shared_ptr<ChunkData> chunk, b
 		chunk->started = true;
 	}
 
-	std::vector<float> generated(settings.resolution * settings.resolution);
+	std::vector<float> generated(size_t(settings.resolution) * settings.resolution * getOutputStride());
 	if (!drain.load(std::memory_order_relaxed)) {
-		generateChunkData(pos, generated.data());
+		// Inference failures must still publish completion and wake consumers.
+		// The checked preset API rejects non-finite data before mesh upload.
+		try {
+			generateChunkData(pos, generated.data());
+		} catch (...) {
+			std::fill(generated.begin(), generated.end(), std::numeric_limits<float>::quiet_NaN());
+		}
 	}
 	{
 		std::lock_guard lock(dataMutex);
@@ -191,7 +222,7 @@ Vec2Int GeneratorImpl::pointToChunk(Vec2Int point) const {
 float GeneratorImpl::pointFromChunk(Vec2Int pos, const std::vector<float>& data) const {
 	const auto stride = std::max(settings.resolution - 1, 1);
 	const auto local = pos - pointToChunk(pos) * stride;
-	return data[local.x * settings.resolution + local.y];
+	return data[(size_t(local.x) * settings.resolution + local.y) * getOutputStride()];
 }
 
 void GeneratorImpl::fastDrain() {

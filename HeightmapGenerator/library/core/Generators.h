@@ -1,5 +1,6 @@
 #pragma once
 #include "HeightmapGenAPI.h"
+#include "ClassicNoise.h"
 #include "HeightmapGenContext.h"
 #include "onnxruntime_cxx_api.h"
 #include <array>
@@ -32,7 +33,9 @@ protected:
 	CommonSettings settings;
 
 	virtual float getHeight(Vec2Int pos) = 0;
+	virtual void samplePointData(Vec2Int pos, float* buffer);
 	virtual void generateChunkData(Vec2Int chunkPos, float* buffer);
+	virtual uint32_t getOutputLayerMask() const;
 
 public:
 	GeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
@@ -40,6 +43,9 @@ public:
 
 	void getChunk(Vec2Int pos, float* buffer, bool forceSingleThreaded = false);
 	float getPoint(Vec2Int pos, bool forceSingleThreaded = false);
+	void getPointData(Vec2Int pos, float* buffer, bool forceSingleThreaded = false);
+	int32_t getOutputStride() const;
+	uint32_t outputLayerMask() const;
 	virtual void requestChunk(Vec2Int pos, bool forceSingleThreaded = false);
 	void requestPoint(Vec2Int pos, bool forceSingleThreaded = false);
 	bool probeChunk(Vec2Int pos, float* buffer);
@@ -72,10 +78,11 @@ public:
 
 class PerlinGeneratorImpl : public GeneratorImpl {
 	friend class BrownianPerlinGeneratorImpl;
+	std::array<int, 512> permutation;
 	float getHeight(Vec2Int pos) override;
 
 public:
-	PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
+	PerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded = false);
 };
 
 class BrownianPerlinGeneratorImpl : public GeneratorImpl {
@@ -89,7 +96,7 @@ class BrownianPerlinGeneratorImpl : public GeneratorImpl {
 	float getHeight(Vec2Int pos) override;
 
 public:
-	BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings);
+	BrownianPerlinGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, bool seeded = false);
 };
 
 class VoronoiGeneratorImpl : public GeneratorImpl {
@@ -108,6 +115,125 @@ class HydraulicErosionGeneratorImpl : public GeneratorImpl {
 
 public:
 	HydraulicErosionGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings, const HydraulicErosionSettings& erosionSettings);
+};
+
+class ErosionFilterGeneratorImpl : public GeneratorImpl {
+	ErosionFilterSettings erosionSettings;
+	std::shared_ptr<GeneratorImpl> baseGenerator;
+
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+
+public:
+	void evaluate(Vec2Int pos, float* buffer, double* extra);
+	ErosionFilterGeneratorImpl(ContextImpl* ctx, const CommonSettings& settings,
+		const ErosionFilterSettings& erosionSettings);
+};
+
+class ScalarNoiseGeneratorImpl : public GeneratorImpl {
+	ScalarNoiseSettings noiseSettings;
+	float getHeight(Vec2Int pos) override;
+public:
+	ScalarNoiseGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const ScalarNoiseSettings& noise);
+};
+
+class CoordinateAxisGeneratorImpl : public GeneratorImpl {
+	CoordinateAxisSettings axisSettings;
+	float getHeight(Vec2Int pos) override;
+public:
+	CoordinateAxisGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const CoordinateAxisSettings& axis);
+};
+
+class MusgraveGeneratorImpl : public GeneratorImpl {
+	using Point = ClassicNoise::Point;
+	MusgraveSettings model;
+	ClassicNoise basis;
+	std::shared_ptr<GeneratorImpl> warpX, warpY;
+	std::array<double, 16> spectrum{};
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+public:
+	MusgraveGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const MusgraveSettings& model);
+};
+
+class DomainWarpGeneratorImpl : public GeneratorImpl {
+	DomainWarpSettings warpSettings;
+	std::shared_ptr<GeneratorImpl> source;
+	std::shared_ptr<GeneratorImpl> warpX;
+	std::shared_ptr<GeneratorImpl> warpY;
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+public:
+	DomainWarpGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const DomainWarpSettings& warp);
+};
+
+class GradientGeneratorImpl : public GeneratorImpl {
+	GradientSettings gradientSettings;
+	std::shared_ptr<GeneratorImpl> source;
+	float getHeight(Vec2Int pos) override;
+public:
+	GradientGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const GradientSettings& gradient);
+};
+
+class CombineGeneratorImpl : public GeneratorImpl {
+	CombineSettings combineSettings;
+	std::shared_ptr<GeneratorImpl> first;
+	std::shared_ptr<GeneratorImpl> second;
+	std::shared_ptr<GeneratorImpl> mask;
+	float getHeight(Vec2Int pos) override;
+public:
+	CombineGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const CombineSettings& combine);
+};
+
+class ConstantGeneratorImpl : public GeneratorImpl {
+	ConstantSettings constantSettings;
+	float getHeight(Vec2Int pos) override;
+public:
+	ConstantGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const ConstantSettings& constant);
+};
+
+class SubtractGeneratorImpl : public GeneratorImpl {
+	std::shared_ptr<GeneratorImpl> first;
+	std::shared_ptr<GeneratorImpl> second;
+	float getHeight(Vec2Int pos) override;
+public:
+	SubtractGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const SubtractSettings& subtract);
+};
+
+class MultiplyGeneratorImpl : public GeneratorImpl {
+	std::shared_ptr<GeneratorImpl> first;
+	std::shared_ptr<GeneratorImpl> second;
+	float getHeight(Vec2Int pos) override;
+public:
+	MultiplyGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const MultiplySettings& multiply);
+};
+
+class GrenierGeneratorImpl : public GeneratorImpl {
+	GrenierSettings grenierSettings;
+	std::shared_ptr<GeneratorImpl> source;
+	std::shared_ptr<GeneratorImpl> slopeX;
+	std::shared_ptr<GeneratorImpl> slopeY;
+	std::shared_ptr<GeneratorImpl> amplitudeMask;
+	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
+public:
+	void evaluate(Vec2Int pos, float* buffer, double* extra);
+	GrenierGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
+		const GrenierSettings& grenier);
 };
 
 class OnnxGeneratorImpl : public GeneratorImpl {
@@ -181,12 +307,14 @@ private:
 
 protected:
 	float getHeight(Vec2Int pos) override;
+	void samplePointData(Vec2Int pos, float* buffer) override;
 	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
+	uint32_t getOutputLayerMask() const override;
 
 public:
 	SimpleBlenderImpl(ContextImpl* ctx, const CommonSettings& settings, const BlenderSettings& blenderSettings);
 	void requestChunk(Vec2Int pos, bool forceSingleThreaded = false) override;
-    	
+
 	void cleanChunkFromCache(Vec2Int pos) override;
 	void clearAllCache() override;
 };
