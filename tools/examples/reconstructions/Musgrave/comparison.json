@@ -1,0 +1,546 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "original",
+      "type": "musgrave",
+      "x": 380,
+      "y": 2325,
+      "inputs": {},
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 6,
+        "lacunarity": 2.0,
+        "hurst": 1.0,
+        "offset": 1.0,
+        "gain": 2.0,
+        "distortion": 1.0
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "coords",
+      "type": "coordinates",
+      "x": 50,
+      "y": 400,
+      "inputs": {},
+      "params": {
+        "scale": 0.012,
+        "z": 0.0
+      }
+    },
+    {
+      "id": "vector",
+      "type": "vector_noise",
+      "x": 380,
+      "y": 50,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "z": "coords"
+      },
+      "params": {
+        "seed": 42
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "warped",
+      "type": "displace",
+      "x": 710,
+      "y": 400,
+      "inputs": {
+        "x": "coords",
+        "y": "coords",
+        "z": "coords",
+        "dx": "vector",
+        "dy": "vector",
+        "dz": "vector"
+      },
+      "params": {
+        "distortion": 1.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z",
+        "dx": "dx",
+        "dy": "dy",
+        "dz": "dz"
+      }
+    },
+    {
+      "id": "perlin_0",
+      "type": "perlin3",
+      "x": 1040,
+      "y": 50,
+      "inputs": {
+        "x": "warped",
+        "y": "warped",
+        "z": "warped"
+      },
+      "params": {
+        "seed": 42,
+        "octave": 0,
+        "lacunarity": 2.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "ridge_0",
+      "type": "ridge_profile",
+      "x": 1370,
+      "y": 50,
+      "inputs": {
+        "noise": "perlin_0"
+      },
+      "params": {
+        "offset": 1.0
+      }
+    },
+    {
+      "id": "octave_0",
+      "type": "ridge_octave",
+      "x": 1700,
+      "y": 50,
+      "inputs": {
+        "signal": "ridge_0"
+      },
+      "params": {
+        "octave": 0,
+        "hurst": 1.0,
+        "lacunarity": 2.0,
+        "gain": 2.0
+      }
+    },
+    {
+      "id": "perlin_1",
+      "type": "perlin3",
+      "x": 1040,
+      "y": 400,
+      "inputs": {
+        "x": "warped",
+        "y": "warped",
+        "z": "warped"
+      },
+      "params": {
+        "seed": 42,
+        "octave": 1,
+        "lacunarity": 2.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "ridge_1",
+      "type": "ridge_profile",
+      "x": 1370,
+      "y": 400,
+      "inputs": {
+        "noise": "perlin_1"
+      },
+      "params": {
+        "offset": 1.0
+      }
+    },
+    {
+      "id": "octave_1",
+      "type": "ridge_octave",
+      "x": 1818,
+      "y": 400,
+      "inputs": {
+        "signal": "ridge_1",
+        "total": "octave_0",
+        "weight": "octave_0"
+      },
+      "params": {
+        "octave": 1,
+        "hurst": 1.0,
+        "lacunarity": 2.0,
+        "gain": 2.0
+      },
+      "ports": {
+        "total": "total",
+        "weight": "weight"
+      }
+    },
+    {
+      "id": "perlin_2",
+      "type": "perlin3",
+      "x": 1040,
+      "y": 750,
+      "inputs": {
+        "x": "warped",
+        "y": "warped",
+        "z": "warped"
+      },
+      "params": {
+        "seed": 42,
+        "octave": 2,
+        "lacunarity": 2.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "ridge_2",
+      "type": "ridge_profile",
+      "x": 1370,
+      "y": 750,
+      "inputs": {
+        "noise": "perlin_2"
+      },
+      "params": {
+        "offset": 1.0
+      }
+    },
+    {
+      "id": "octave_2",
+      "type": "ridge_octave",
+      "x": 1937,
+      "y": 750,
+      "inputs": {
+        "signal": "ridge_2",
+        "total": "octave_1",
+        "weight": "octave_1"
+      },
+      "params": {
+        "octave": 2,
+        "hurst": 1.0,
+        "lacunarity": 2.0,
+        "gain": 2.0
+      },
+      "ports": {
+        "total": "total",
+        "weight": "weight"
+      }
+    },
+    {
+      "id": "perlin_3",
+      "type": "perlin3",
+      "x": 1040,
+      "y": 1100,
+      "inputs": {
+        "x": "warped",
+        "y": "warped",
+        "z": "warped"
+      },
+      "params": {
+        "seed": 42,
+        "octave": 3,
+        "lacunarity": 2.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "ridge_3",
+      "type": "ridge_profile",
+      "x": 1370,
+      "y": 1100,
+      "inputs": {
+        "noise": "perlin_3"
+      },
+      "params": {
+        "offset": 1.0
+      }
+    },
+    {
+      "id": "octave_3",
+      "type": "ridge_octave",
+      "x": 2056,
+      "y": 1100,
+      "inputs": {
+        "signal": "ridge_3",
+        "total": "octave_2",
+        "weight": "octave_2"
+      },
+      "params": {
+        "octave": 3,
+        "hurst": 1.0,
+        "lacunarity": 2.0,
+        "gain": 2.0
+      },
+      "ports": {
+        "total": "total",
+        "weight": "weight"
+      }
+    },
+    {
+      "id": "perlin_4",
+      "type": "perlin3",
+      "x": 1040,
+      "y": 1450,
+      "inputs": {
+        "x": "warped",
+        "y": "warped",
+        "z": "warped"
+      },
+      "params": {
+        "seed": 42,
+        "octave": 4,
+        "lacunarity": 2.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "ridge_4",
+      "type": "ridge_profile",
+      "x": 1370,
+      "y": 1450,
+      "inputs": {
+        "noise": "perlin_4"
+      },
+      "params": {
+        "offset": 1.0
+      }
+    },
+    {
+      "id": "octave_4",
+      "type": "ridge_octave",
+      "x": 2175,
+      "y": 1450,
+      "inputs": {
+        "signal": "ridge_4",
+        "total": "octave_3",
+        "weight": "octave_3"
+      },
+      "params": {
+        "octave": 4,
+        "hurst": 1.0,
+        "lacunarity": 2.0,
+        "gain": 2.0
+      },
+      "ports": {
+        "total": "total",
+        "weight": "weight"
+      }
+    },
+    {
+      "id": "perlin_5",
+      "type": "perlin3",
+      "x": 1040,
+      "y": 1800,
+      "inputs": {
+        "x": "warped",
+        "y": "warped",
+        "z": "warped"
+      },
+      "params": {
+        "seed": 42,
+        "octave": 5,
+        "lacunarity": 2.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "ridge_5",
+      "type": "ridge_profile",
+      "x": 1370,
+      "y": 1800,
+      "inputs": {
+        "noise": "perlin_5"
+      },
+      "params": {
+        "offset": 1.0
+      }
+    },
+    {
+      "id": "octave_5",
+      "type": "ridge_octave",
+      "x": 2294,
+      "y": 1800,
+      "inputs": {
+        "signal": "ridge_5",
+        "total": "octave_4",
+        "weight": "octave_4"
+      },
+      "params": {
+        "octave": 5,
+        "hurst": 1.0,
+        "lacunarity": 2.0,
+        "gain": 2.0
+      },
+      "ports": {
+        "total": "total",
+        "weight": "weight"
+      }
+    },
+    {
+      "id": "rebuilt",
+      "type": "compose",
+      "x": 2742,
+      "y": 400,
+      "inputs": {
+        "base": "octave_5",
+        "ridge": "ridge_0"
+      },
+      "params": {
+        "amplitude": 1.0
+      },
+      "ports": {
+        "ridge": "ridge"
+      }
+    },
+    {
+      "id": "height_diff",
+      "type": "difference",
+      "x": 3072,
+      "y": 750,
+      "inputs": {
+        "first": "original",
+        "second": "rebuilt"
+      },
+      "params": {},
+      "ports": {
+        "first": "height",
+        "second": "height"
+      }
+    },
+    {
+      "id": "height_error",
+      "type": "absolute",
+      "x": 3402,
+      "y": 750,
+      "inputs": {
+        "value": "height_diff"
+      },
+      "params": {}
+    },
+    {
+      "id": "ridge_diff",
+      "type": "difference",
+      "x": 3072,
+      "y": 1100,
+      "inputs": {
+        "first": "original",
+        "second": "rebuilt"
+      },
+      "params": {},
+      "ports": {
+        "first": "ridge",
+        "second": "ridge"
+      }
+    },
+    {
+      "id": "ridge_error",
+      "type": "absolute",
+      "x": 3402,
+      "y": 1100,
+      "inputs": {
+        "value": "ridge_diff"
+      },
+      "params": {}
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 3732,
+      "y": 750,
+      "inputs": {
+        "source": "height_error",
+        "ridge": "ridge_error"
+      },
+      "params": {}
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -265,
+      "y": 50,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

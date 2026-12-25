@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 60,
+      "y": 90,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "coords",
+      "type": "coordinates",
+      "x": 50,
+      "y": 400,
+      "inputs": {},
+      "params": {
+        "scale": 0.025,
+        "z": 0.0
+      }
+    },
+    {
+      "id": "surface",
+      "type": "surface",
+      "x": 380,
+      "y": 50,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "scale": 0.025,
+        "johansen_precision": true
+      }
+    },
+    {
+      "id": "fade",
+      "type": "altitude_fade",
+      "x": 710,
+      "y": 400,
+      "inputs": {
+        "height": "surface"
+      },
+      "params": {
+        "valley_altitude": 0.2,
+        "peak_altitude": 0.8
+      }
+    },
+    {
+      "id": "start",
+      "type": "erosion_start",
+      "x": 1040,
+      "y": 50,
+      "inputs": {
+        "slope_x": "surface",
+        "slope_y": "surface",
+        "fade": "fade"
+      },
+      "params": {
+        "erosion_scale": 0.15,
+        "strength": 0.22,
+        "cell_scale": 0.7,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "input_rounding": 0.1,
+        "input_onset": 1.25,
+        "ridge_input_onset": 2.8,
+        "assumed_slope": 0.7,
+        "assumed_slope_mix": 1.0
+      },
+      "ports": {
+        "slope_x": "slope_x",
+        "slope_y": "slope_y"
+      }
+    },
+    {
+      "id": "stack",
+      "type": "erosion_stack",
+      "x": 1370,
+      "y": 50,
+      "inputs": {
+        "delta": "start",
+        "magnitude": "start",
+        "slope_x": "start",
+        "slope_y": "start",
+        "mask": "start",
+        "ridge_mask": "start",
+        "target": "start",
+        "fade": "start",
+        "strength": "start",
+        "frequency": "start",
+        "rounding": "start",
+        "x": "coords",
+        "y": "coords"
+      },
+      "params": {
+        "gully_weight": 0.5,
+        "detail": 1.5,
+        "crease_rounding": 0.0,
+        "ridge_rounding": 0.1,
+        "gully_onset": 1.25,
+        "ridge_gully_onset": 1.5,
+        "gain": 0.5,
+        "lacunarity": 2.0,
+        "octave_rounding": 2.0,
+        "seed": 1122,
+        "cell_scale": 0.7,
+        "normalization": 0.5,
+        "octaves": 5
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "slope_x": "slope_x",
+        "slope_y": "slope_y",
+        "mask": "mask",
+        "ridge_mask": "ridge_mask",
+        "target": "target",
+        "fade": "fade",
+        "strength": "strength",
+        "frequency": "frequency",
+        "rounding": "rounding",
+        "x": "x",
+        "y": "y"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
+      }
+    },
+    {
+      "id": "finish",
+      "type": "erosion_end",
+      "x": 1700,
+      "y": 50,
+      "inputs": {
+        "delta": "stack",
+        "magnitude": "stack",
+        "target": "stack",
+        "ridge_mask": "stack",
+        "initial_fade": "fade"
+      },
+      "params": {
+        "height_offset": 0.0,
+        "height_offset_fade": 0.0
+      },
+      "ports": {
+        "delta": "delta",
+        "magnitude": "magnitude",
+        "target": "target",
+        "ridge_mask": "ridge_mask"
+      }
+    },
+    {
+      "id": "rebuilt",
+      "type": "compose",
+      "x": 2030,
+      "y": 400,
+      "inputs": {
+        "base": "surface",
+        "delta": "finish",
+        "ridge": "finish"
+      },
+      "params": {
+        "amplitude": 1.0
+      },
+      "ports": {
+        "ridge": "ridge"
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 2360,
+      "y": 400,
+      "inputs": {
+        "source": "rebuilt",
+        "ridge": "rebuilt"
+      },
+      "params": {},
+      "ports": {
+        "source": "height",
+        "ridge": "ridge"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -580,
+      "y": 50,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -265,
+      "y": 200,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 1080
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

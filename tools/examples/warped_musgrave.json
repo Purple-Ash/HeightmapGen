@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "ridges",
+      "type": "musgrave",
+      "x": 90,
+      "y": 90,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 6,
+        "lacunarity": 2.0,
+        "hurst": 1.0,
+        "offset": 1.0,
+        "gain": 2.0,
+        "distortion": 1.0
+      },
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 440,
+      "y": 90,
+      "params": {},
+      "inputs": {
+        "source": "ridges"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -225,
+      "y": 90,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

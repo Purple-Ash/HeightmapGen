@@ -1,0 +1,120 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 121,
+      "y": 115,
+      "params": {
+        "seed": 42,
+        "scale": 0.003,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {},
+      "ports": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "x": 760,
+      "y": 109,
+      "params": {},
+      "inputs": {
+        "source": "hydraulic_erosion_1"
+      },
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "hydraulic_erosion_1",
+      "type": "hydraulic_erosion",
+      "x": 444,
+      "y": -24,
+      "params": {
+        "seed": 0,
+        "amplitude": 1.0,
+        "iterations": 10,
+        "erosion_radius": 3,
+        "max_droplet_lifetime": 30,
+        "padding": 160,
+        "inertia": 0.05,
+        "sediment_capacity_factor": 4.0,
+        "min_sediment_capacity": 0.01,
+        "erode_speed": 0.3,
+        "deposit_speed": 0.3,
+        "evaporate_speed": 0.01,
+        "gravity": 4.0,
+        "initial_speed": 1.0,
+        "initial_water_volume": 1.0
+      },
+      "inputs": {
+        "source": "base"
+      },
+      "ports": {
+        "source": "height"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -509,
+      "y": -24,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -194,
+      "y": 126,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": -42
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 512,
+    "chunks_x": 1,
+    "chunks_y": 1,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": true
+  }
+}

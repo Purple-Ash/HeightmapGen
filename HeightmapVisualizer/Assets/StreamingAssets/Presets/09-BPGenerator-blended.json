@@ -1,0 +1,78 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "bp",
+      "type": "bp",
+      "params": {
+        "model": "best_step6126.onnx",
+        "seed": 0,
+        "amplitude": 1
+      },
+      "x": 60,
+      "y": 60,
+      "inputs": {},
+      "ports": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "blend",
+      "type": "blender",
+      "params": {
+        "blending_radius": 10,
+        "edge_sampling_radius": 4
+      },
+      "inputs": {
+        "source": "bp"
+      },
+      "x": 380,
+      "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "params": {},
+      "inputs": {
+        "source": "blend"
+      },
+      "x": 700,
+      "y": 60,
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -255,
+      "y": 60,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 0
+        }
+      ]
+    }
+  ],
+  "output": "output",
+  "export": {
+    "resolution": 512,
+    "chunks_x": 4,
+    "chunks_y": 4,
+    "start_x": -1,
+    "start_y": -1,
+    "workers": 4,
+    "ridge": false
+  }
+}

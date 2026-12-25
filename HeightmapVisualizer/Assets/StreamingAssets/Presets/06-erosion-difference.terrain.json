@@ -1,0 +1,139 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 40,
+      "y": 75,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "hydro",
+      "type": "hydraulic_erosion",
+      "x": 360,
+      "y": 325,
+      "params": {
+        "iterations": 2,
+        "padding": 10,
+        "seed": 57
+      },
+      "inputs": {
+        "source": "base"
+      },
+      "ports": {
+        "source": "height"
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
+      }
+    },
+    {
+      "id": "blend",
+      "type": "blender",
+      "x": 680,
+      "y": 325,
+      "params": {
+        "blending_radius": 3,
+        "edge_sampling_radius": 2
+      },
+      "inputs": {
+        "source": "hydro"
+      },
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "removed",
+      "type": "subtract",
+      "x": 1000,
+      "y": 75,
+      "params": {},
+      "inputs": {
+        "first": "base",
+        "second": "blend"
+      },
+      "ports": {
+        "first": "height",
+        "second": "height"
+      },
+      "signed_preview": true
+    },
+    {
+      "id": "out",
+      "type": "output",
+      "x": 1320,
+      "y": 75,
+      "params": {},
+      "inputs": {
+        "source": "removed"
+      },
+      "ports": {
+        "source": "height"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -590,
+      "y": 75,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -275,
+      "y": 225,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 15
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
+    }
+  ],
+  "output": "out",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": -1,
+    "start_y": -1,
+    "workers": 4,
+    "ridge": false
+  }
+}

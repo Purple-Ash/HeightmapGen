@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base",
+      "type": "noise",
+      "x": 40,
+      "y": 60,
+      "params": {
+        "seed": 42,
+        "scale": 0.012,
+        "amplitude": 1.0,
+        "octaves": 5,
+        "lacunarity": 2.0,
+        "persistence": 0.5,
+        "signed": false
+      },
+      "inputs": {},
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "detail",
+      "type": "erosion_filter",
+      "x": 360,
+      "y": 60,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "seed": 1122,
+        "scale": 0.025,
+        "amplitude": 1.0,
+        "erosion_scale": 0.15,
+        "strength": 0.22,
+        "octaves": 5
+      },
+      "scalars": {
+        "seed": [
+          "seed_1",
+          "result"
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "output",
+      "x": 680,
+      "y": 60,
+      "params": {},
+      "inputs": {
+        "source": "detail"
+      }
+    },
+    {
+      "id": "input",
+      "type": "input",
+      "x": -590,
+      "y": 60,
+      "inputs": {},
+      "params": {},
+      "fields": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "default": 42
+        }
+      ]
+    },
+    {
+      "id": "seed_1",
+      "type": "scalar_math",
+      "x": -275,
+      "y": 210,
+      "inputs": {},
+      "dtype": "int",
+      "params": {
+        "operation": "add",
+        "a": 0,
+        "b": 1080
+      },
+      "scalars": {
+        "a": [
+          "input",
+          "Seed"
+        ]
+      }
+    }
+  ],
+  "output": "out",
+  "export": {
+    "resolution": 127,
+    "chunks_x": 2,
+    "chunks_y": 2,
+    "start_x": 0,
+    "start_y": 0,
+    "workers": 4,
+    "ridge": false
+  }
+}
