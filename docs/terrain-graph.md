@@ -105,7 +105,9 @@ block. A seed of 42 now gives 42 and 103. You can chain these operations.
   of source ID and output name, for example `"scalars": {"seed": ["input", "Seed"]}`.
   The original `params` remain available when a wire is removed.
 
-Rebuild the native DLL after updating.
+Rebuild the native DLL after updating and restart Unity. The Unity Inspector,
+runtime controls and Research Capture discover the named inputs from each
+preset. See [the capture guide](research-capture.md).
 
 ## Modular graphs and output sockets
 
