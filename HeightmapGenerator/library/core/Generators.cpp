@@ -1,7 +1,9 @@
 #include "Generators.h"
 #include "Helpers.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <span>
 
@@ -9,12 +11,27 @@ GeneratorImpl::GeneratorImpl(ContextImpl* ctx, const CommonSettings& settings) :
 
 GeneratorImpl::~GeneratorImpl() = default;
 
+uint32_t GeneratorImpl::outputLayerMask() const { return 0; }
+int32_t GeneratorImpl::getOutputStride() const { return 1 + std::popcount(outputLayerMask()); }
+float GeneratorImpl::heightAmplitude() const { return settings.amplitude; }
+int32_t GeneratorImpl::socketCount() const { return getOutputStride(); }
+
+void GeneratorImpl::sampleSockets(Vec2Int pos, float* pixel, double*) {
+	getPointData(pos, pixel, true);
+}
+
+void GeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
+	buffer[0] = getHeight(pos);
+}
+
 void GeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buffer) {
 	int32_t stride = std::max(settings.resolution - 1, 1);
+	const int32_t outputStride = getOutputStride();
 	Vec2Int origin = chunkPos * stride;
 	for (int32_t x = 0; x < settings.resolution; x++) {
 		for (int32_t y = 0; y < settings.resolution; y++) {
-			buffer[x * settings.resolution + y] = getHeight(origin + Vec2Int{x, y});
+			samplePointData(origin + Vec2Int{x, y},
+				buffer + (size_t(x) * settings.resolution + y) * outputStride);
 		}
 	}
 }
@@ -26,8 +43,9 @@ void GeneratorImpl::waitForAll() {
 	});
 }
 
-std::shared_ptr<GeneratorImpl::ChunkData> GeneratorImpl::getChunkData(Vec2Int pos, bool forceSingleThreaded) {
-	auto chunk = requestChunkImpl(pos, forceSingleThreaded);
+std::shared_ptr<GeneratorImpl::ChunkData> GeneratorImpl::getChunkData(
+	Vec2Int pos, bool forceSingleThreaded, bool retryFailed) {
+	auto chunk = requestChunkImpl(pos, forceSingleThreaded, retryFailed);
 
 	std::unique_lock lock(dataMutex);
 	jobsFinished.wait(lock, [&chunk] {
@@ -42,7 +60,7 @@ void GeneratorImpl::getChunk(Vec2Int pos, float* buffer, bool forceSingleThreade
 		return;
 	}
 	if (settings.cacheable) {
-		auto data = getChunkData(pos, forceSingleThreaded);
+		auto data = getChunkData(pos, forceSingleThreaded, true);
 		std::copy(data->data.begin(), data->data.end(), buffer);
 		return;
 	}
@@ -51,10 +69,23 @@ void GeneratorImpl::getChunk(Vec2Int pos, float* buffer, bool forceSingleThreade
 
 float GeneratorImpl::getPoint(Vec2Int pos, bool forceSingleThreaded) {
 	if (settings.cacheable) {
-		auto data = getChunkData(pointToChunk(pos), forceSingleThreaded);
+		auto data = getChunkData(pointToChunk(pos), forceSingleThreaded, false);
 		return pointFromChunk(pos, data->data);
 	}
 	return getHeight(pos);
+}
+
+void GeneratorImpl::getPointData(Vec2Int pos, float* buffer, bool forceSingleThreaded) {
+	if (!buffer) return;
+	if (settings.cacheable) {
+		auto data = getChunkData(pointToChunk(pos), forceSingleThreaded, false);
+		const auto stride = std::max(settings.resolution - 1, 1);
+		const auto local = pos - pointToChunk(pos) * stride;
+		const size_t index = (size_t(local.x) * settings.resolution + local.y) * getOutputStride();
+		std::copy_n(data->data.data() + index, getOutputStride(), buffer);
+		return;
+	}
+	samplePointData(pos, buffer);
 }
 
 void GeneratorImpl::runChunkJob(Vec2Int pos, std::shared_ptr<ChunkData> chunk, bool alreadyStarted) {
@@ -66,20 +97,30 @@ void GeneratorImpl::runChunkJob(Vec2Int pos, std::shared_ptr<ChunkData> chunk, b
 		chunk->started = true;
 	}
 
-	std::vector<float> generated(settings.resolution * settings.resolution);
+	bool failed = false;
+	std::vector<float> generated(size_t(settings.resolution) * settings.resolution * getOutputStride());
 	if (!drain.load(std::memory_order_relaxed)) {
-		generateChunkData(pos, generated.data());
+		// Failures must still publish completion and wake consumers. The checked
+		// preset API rejects non-finite data before mesh upload.
+		try {
+			generateChunkData(pos, generated.data());
+		} catch (...) {
+			std::fill(generated.begin(), generated.end(), std::numeric_limits<float>::quiet_NaN());
+			failed = true;
+		}
 	}
 	{
 		std::lock_guard lock(dataMutex);
 		chunk->data = std::move(generated);
 		chunk->ready = true;
+		chunk->failed = failed;
 		jobsInProgress--;
 	}
 	jobsFinished.notify_all();
 }
 
-std::shared_ptr<GeneratorImpl::ChunkData> GeneratorImpl::requestChunkImpl(Vec2Int pos, bool forceSingleThreaded) {
+std::shared_ptr<GeneratorImpl::ChunkData> GeneratorImpl::requestChunkImpl(
+	Vec2Int pos, bool forceSingleThreaded, bool retryFailed) {
 	if (!settings.cacheable) return nullptr;
 
 	std::shared_ptr<ChunkData> chunk;
@@ -87,6 +128,10 @@ std::shared_ptr<GeneratorImpl::ChunkData> GeneratorImpl::requestChunkImpl(Vec2In
 	{
 		std::lock_guard lock(dataMutex);
 		auto it = cache.find(pos);
+		if (retryFailed && it != cache.end() && it->second->failed) {
+			cache.erase(it);
+			it = cache.end();
+		}
 		if (it != cache.end() && (it->second->ready || !forceSingleThreaded || it->second->started)) {
 			return it->second;
 		}
@@ -118,7 +163,7 @@ std::shared_ptr<GeneratorImpl::ChunkData> GeneratorImpl::requestChunkImpl(Vec2In
 }
 
 void GeneratorImpl::requestChunk(Vec2Int pos, bool forceSingleThreaded) {
-	requestChunkImpl(pos, forceSingleThreaded);
+	requestChunkImpl(pos, forceSingleThreaded, true);
 }
 
 void GeneratorImpl::requestPoint(Vec2Int pos, bool forceSingleThreaded) {
@@ -191,7 +236,7 @@ Vec2Int GeneratorImpl::pointToChunk(Vec2Int point) const {
 float GeneratorImpl::pointFromChunk(Vec2Int pos, const std::vector<float>& data) const {
 	const auto stride = std::max(settings.resolution - 1, 1);
 	const auto local = pos - pointToChunk(pos) * stride;
-	return data[local.x * settings.resolution + local.y];
+	return data[(size_t(local.x) * settings.resolution + local.y) * getOutputStride()];
 }
 
 void GeneratorImpl::fastDrain() {

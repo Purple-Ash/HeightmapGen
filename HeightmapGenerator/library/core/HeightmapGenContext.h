@@ -4,6 +4,7 @@
 
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -32,3 +33,15 @@ private:
 	bool closing = false;
 	std::vector<std::thread> workers;
 };
+
+// Constructors validate their settings and inputs. Invalid ones become a null
+// handle, because no exception may cross the C API.
+template <class Impl, class... Settings>
+Generator createGenerator(Context ctx, const CommonSettings& common, const Settings&... settings) {
+	if (!ctx) return nullptr;
+	try {
+		return ctx->registerGenerator(std::make_shared<Impl>(ctx, common, settings...));
+	} catch (const std::exception&) {
+		return nullptr;
+	}
+}

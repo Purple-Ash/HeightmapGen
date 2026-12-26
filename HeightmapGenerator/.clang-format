@@ -1,0 +1,15 @@
+# Style of the C++ library and tests. Format the lines you change, not whole old files.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Always
+AccessModifierOffset: -4
+ContinuationIndentWidth: 4
+AlignAfterOpenBracket: DontAlign
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+BreakBeforeBinaryOperators: NonAssignment
+ColumnLimit: 120
+FixNamespaceComments: true
+PointerAlignment: Left
+SortIncludes: Never

@@ -9,6 +9,13 @@ Place your ONNX model in `HeightmapVisualizer/Assets/StreamingAssets` and set
 
 The Unity `Assets/Plugins` folder needs a current `HeightmapGen.dll`, along with its ONNX Runtime DLL dependencies.
 
+## Procedural erosion filter
+
+The native DLL exposes **createErosionFilterGenerator** for point-sampleable
+sources. See [settings and performance notes](docs/erosion-filter.md) and
+[pixel layers and stride](docs/terrain-layers.md). Terrain graphs are saved as
+JSON [presets](docs/terrain-preset-format.md).
+
 ## Dev-container
 
 Running in dev-container: `.devcontainer/` includes a Dockerfile that will automatically set up a Debian environment with C++ toolchain already installed. Requires dev containers capable IDE (or manual tinkering with Docker)

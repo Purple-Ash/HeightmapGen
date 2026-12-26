@@ -9,6 +9,15 @@ find_package(Threads REQUIRED)
 include(FetchContent)
 
 # ------------------------------------------------------------
+# Shared graph preset reader (header-only).
+# ------------------------------------------------------------
+FetchContent_Declare(nlohmann_json
+    URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.12.0
+    URL_HASH SHA256=4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+# ------------------------------------------------------------
 # GoogleTest
 # ------------------------------------------------------------
 
@@ -48,6 +57,7 @@ target_include_directories(HeightmapGen
 )
 
 target_link_libraries(HeightmapGen
+    PRIVATE nlohmann_json::nlohmann_json
     PUBLIC onnxruntime::onnxruntime
 )
 copy_onnxruntime(HeightmapGen)
@@ -104,6 +114,7 @@ add_executable(Tests ${TEST_SOURCES})
 target_link_libraries(Tests PRIVATE
     HeightmapGen
     GTest::gtest_main
+    nlohmann_json::nlohmann_json
     Threads::Threads
 )
 copy_onnxruntime(Tests)

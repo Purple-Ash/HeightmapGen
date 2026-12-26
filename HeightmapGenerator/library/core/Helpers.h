@@ -3,6 +3,9 @@
 #include <vector>
 #include <cstdint>
 #include <cmath>
+#include <filesystem>
+#include <string>
+#include <string_view>
 
 inline float randomFloatBetween(float min, float max)
 {
@@ -113,6 +116,10 @@ enum class Corner : uint8_t {
     SouthWest = 1u << 6,
     NorthWest = 1u << 7
 };
+
+inline std::filesystem::path pathFromUtf8(std::string_view text) {
+	return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
 
 inline int32_t chunkCoordsToChunkIdx(Vec2Int point, int32_t resolution) {
     return point.x * resolution + point.y;

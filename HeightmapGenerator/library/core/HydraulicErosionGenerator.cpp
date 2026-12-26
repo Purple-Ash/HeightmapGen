@@ -101,7 +101,7 @@ void erodeHeightmap(std::vector<float>& heightmap, int32_t width, int32_t height
 			dirX = dirX * settings.inertia - oldSample.gradientX * (1.0f - settings.inertia);
 			dirY = dirY * settings.inertia - oldSample.gradientY * (1.0f - settings.inertia);
 			const float directionLength = std::sqrt(dirX * dirX + dirY * dirY);
-			if (directionLength <= 0) {
+			if (!std::isfinite(directionLength) || directionLength <= 0) {
 				break;
 			}
 
@@ -178,8 +178,7 @@ void HydraulicErosionGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* b
 			paddedHeightmap[pos.x * paddedHeight + pos.y] = baseGenerator->getPoint(samplePos, true);
 		}
 	}
-	if (baseGenerator->getSettings().amplitude != 1.0f) {
-		float baseAmplitude = baseGenerator->getSettings().amplitude;
+	if (const float baseAmplitude = baseGenerator->heightAmplitude(); baseAmplitude != 1.0f) {
 		for (auto& height : paddedHeightmap) {
 			height /= baseAmplitude;
 		}
