@@ -31,7 +31,9 @@
       "inputs": {},
       "params": {
         "scale": 0.025,
-        "z": 0.0
+        "z": 0.0,
+        "octave": 0,
+        "lacunarity": 2.0
       }
     },
     {

@@ -92,14 +92,17 @@
         "scale": 0.025,
         "amplitude": 1.0,
         "frequency": 6.0,
-        "ravine_amplitude": 0.12,
+        "ravine_amplitude": 0.04,
         "second_frequency_ratio": 3.0,
         "second_amplitude_ratio": 0.3,
         "rounding": 0.1,
-        "crest_amplitude": 0.0,
+        "crest_amplitude": 0.3,
         "crest_octaves": 4,
         "second_level": true,
-        "radial_attenuation": true
+        "radial_attenuation": true,
+        "blur_passes": 60,
+        "kernel_density": 0.4,
+        "crest_frequency_ratio": 0.96
       },
       "inputs": {
         "source": "warp"

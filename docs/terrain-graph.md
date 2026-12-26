@@ -148,8 +148,8 @@ expose either coordinate as a scalar field for graph wiring. The domain warp eva
 at `(x + strengthX * warpX(x,y), y + strengthY * warpY(x,y))` using bilinear
 interpolation of the source's integer-grid samples. Warp inputs are optional;
 signed noise with different seeds is the usual choice. A slope X or Y node
-computes a central difference of any scalar source. The Grenier node can use
-both explicit slope inputs or derive them from its height input internally.
+computes a central difference of any scalar source. The Grenier node measures
+the slopes of its blurred height input, unless both slope inputs are connected.
 
 **Johansen erosion** implements Rune Skovbo Johansen's (Runevision)
 [erosion filter](erosion-filter.md). You can swap it with **Grenier ravines**
@@ -172,8 +172,8 @@ columns of a scalar base when computing central differences at chunk edges.
 Open [warped_musgrave.json](../tools/examples/warped_musgrave.json), or add
 **Musgrave ridges** and connect it directly to **Output**. Leave both warp
 inputs empty for the built-in distortion. Set **distortion** to zero for
-the unwarped ridged multifractal. Both modes sample continuous coordinates
-before evaluating the octaves, so the warp needs no heightmap interpolation.
+the unwarped ridged multifractal. Both modes move continuous coordinates, so
+the warp needs no heightmap interpolation.
 
 The implementation combines two procedures published separately by F. Kenton
 Musgrave in *Texturing & Modeling: A Procedural Approach*, 3rd ed. See
@@ -181,14 +181,15 @@ Musgrave in *Texturing & Modeling: A Procedural Approach*, 3rd ed. See
 and [RidgedMultifractal, pp. 504–505](https://mutantstargoat.com/~nuclear/tmp/texturing_and_modelling_procedural_approach.pdf#page=536).
 
 1. Multiply the world sample coordinates by **scale** and start on the z = 0
-   plane. Warp this point once by **distortion** times a three-component noise
-   vector. Its components sample the same field at offsets of 0.5, 3.83 and
-   8.27 along all axes. Connecting **warp x** or **warp y** replaces this
-   vector with the connected scalar fields. Missing components become zero.
-   The displacement is in noise coordinates, so a field value of 1 moves
-   the sample by `distortion / scale` world samples.
-2. The first octave starts with weight 1. Each octave computes
-   `signal = weight * (offset - abs(noise(point)))²`. It adds
+   plane. Connecting **warp x** or **warp y** moves this point once by
+   **distortion** times the connected scalar fields. Missing components are
+   zero. The displacement is in noise coordinates, so a field value of 1
+   moves the sample by `distortion / scale` world samples.
+2. The first octave starts with weight 1. Without connected warps, each octave
+   samples its noise at `point + distortion * vector(point)`. The three
+   components of `vector` sample the same noise at offsets of 0.5, 3.83 and
+   8.27 along all axes. The next octave starts from the unmoved point.
+   Each octave computes `signal = weight * (offset - abs(noise))²`. It adds
    `signal * frequency^(-hurst)` to the height. The next weight is
    `clamp(gain * signal, 0, 1)`. The first frequency is 1 and **lacunarity**
    multiplies both frequency and coordinates for the next octave.
@@ -234,10 +235,11 @@ the path to `libHeightmapGen.so` with `--dll`.
 
 All new scalar nodes evaluate from world position, seed, and immutable inputs.
 Their output is independent of chunk request order. The existing erosion filter
-also follows this rule. The Grenier node is a CPU, world-cell adaptation of the
-paper's Phasor/Gabor formulation, not a byte-for-byte port of its fixed-image
-WebGL demo. It includes a rounded ravine profile, radial attenuation, a second
-slope-guided ravine level, optional crest fBm, and an optional amplitude mask.
-The source paper is [Grenier et al., 2024](https://doi.org/10.1111/cgf.14992).
+also follows this rule. The Grenier node computes the same ravines as the WebGL
+demo of [Grenier et al., 2024](https://doi.org/10.1111/cgf.14992), with random
+numbers that belong to world cells instead of one image. Heights are blurred
+before the slopes are measured. The optional mask takes the place of the demo's
+amplitude map. [differences.md](../HeightmapGenerator/differences.md) lists what
+remains different.
 Domain warping uses bilinear integer-grid source sampling; finer source detail
 may require a smaller coordinate step in a future API.

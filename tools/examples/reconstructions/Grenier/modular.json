@@ -31,7 +31,21 @@
       "inputs": {},
       "params": {
         "scale": 0.025,
-        "z": 0.0
+        "z": 0.0,
+        "octave": 0,
+        "lacunarity": 2.0
+      }
+    },
+    {
+      "id": "smooth",
+      "type": "blur",
+      "x": 50,
+      "y": -230,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "passes": 60
       }
     },
     {
@@ -40,7 +54,7 @@
       "x": 380,
       "y": 50,
       "inputs": {
-        "source": "base"
+        "source": "smooth"
       },
       "params": {
         "scale": 0.025,
@@ -54,7 +68,7 @@
       "y": 750,
       "inputs": {},
       "params": {
-        "value": 0.12
+        "value": 0.04
       }
     },
     {
@@ -87,7 +101,8 @@
         "seed": 936,
         "frequency": 6.0,
         "second": false,
-        "ratio": 3.0
+        "ratio": 3.0,
+        "kernel_density": 0.4
       },
       "ports": {
         "x": "x",
@@ -141,7 +156,8 @@
       "params": {
         "seed": 936,
         "frequency": 6.0,
-        "crest_octaves": 4
+        "crest_octaves": 4,
+        "frequency_ratio": 0.96
       },
       "ports": {
         "x": "x",
@@ -205,7 +221,8 @@
         "seed": 936,
         "frequency": 6.0,
         "second": true,
-        "ratio": 3.0
+        "ratio": 3.0,
+        "kernel_density": 0.4
       },
       "ports": {
         "x": "x",
@@ -258,7 +275,7 @@
         "second": "profile_2"
       },
       "params": {
-        "crest_amplitude": 0.0,
+        "crest_amplitude": 0.3,
         "second_amplitude_ratio": 0.3
       }
     },
@@ -298,7 +315,7 @@
       "id": "input",
       "type": "input",
       "x": -580,
-      "y": 50,
+      "y": -230,
       "inputs": {},
       "params": {},
       "fields": [
@@ -313,7 +330,7 @@
       "id": "seed_1",
       "type": "scalar_math",
       "x": -265,
-      "y": 200,
+      "y": -80,
       "inputs": {},
       "dtype": "int",
       "params": {

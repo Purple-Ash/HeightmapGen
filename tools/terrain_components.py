@@ -25,7 +25,8 @@ block(5, "add", "Add", "Math", "first second", "value")
 block(6, "product", "Product", "Math", "first second", "value")
 block(7, "difference", "Difference", "Math", "first second", "value")
 block(8, "smoothstep", "Smoothstep", "Math", "value", "value", low=0.0, high=1.0)
-block(9, "coordinates", "Scaled coordinates", "Coordinates", "", "x y z", scale=0.012, z=0.0)
+block(9, "coordinates", "Scaled coordinates", "Coordinates", "", "x y z", scale=0.012, z=0.0,
+      octave=0, lacunarity=2.0)
 block(10, "vector_noise", "Vector noise", "Noise", "x y z", "dx dy dz", **NOISE)
 block(11, "displace", "Displace coordinates", "Coordinates",
       "x y z dx dy dz", "x y z", distortion=1.0)
@@ -39,15 +40,15 @@ block(15, "surface", "Height and slope", "Terrain components",
       "source", "height slope_x slope_y", **SPACE, johansen_precision=False)
 block(16, "direction", "Perpendicular", "Math", "x y", "x y")
 block(17, "gabor", "Oriented Gabor", "Noise", "x y dir_x dir_y", FIELD,
-      seed=936, frequency=6.0, second=False, ratio=3.0)
+      seed=936, frequency=6.0, second=False, ratio=3.0, kernel_density=0.4)
 block(18, "profile", "Phasor profile", "Terrain components", FIELD,
       "height grad_x grad_y ridge phase", rounding=0.1, radial_attenuation=True)
 block(19, "enhance", "Enhance slope", "Terrain components",
       "slope_x slope_y grad_x grad_y amount", "slope_x slope_y")
 block(20, "crest", "Crest noise", "Noise", "x y phase", "detail mask",
-      seed=936, frequency=6.0, crest_octaves=4)
+      seed=936, frequency=6.0, crest_octaves=4, frequency_ratio=0.96)
 block(21, "detail", "Ravine detail", "Terrain components",
-      "first amount crest second", "delta", crest_amplitude=0.0, second_amplitude_ratio=0.3)
+      "first amount crest second", "delta", crest_amplitude=0.3, second_amplitude_ratio=0.3)
 block(22, "compose", "Height composition", "Output",
       "base delta ridge", "height ridge delta", amplitude=1.0)
 block(23, "altitude_fade", "Altitude fade", "Terrain components",
@@ -91,6 +92,6 @@ def group(kind):
         return "Terrain"
     if kind in ("world_x", "world_y", "domain_warp"):
         return "Coordinates"
-    if kind in ("gradient_x", "gradient_y", "combine", "constant", "subtract", "multiply"):
+    if kind in ("gradient_x", "gradient_y", "blur", "combine", "constant", "subtract", "multiply"):
         return "Math"
     return "Noise"

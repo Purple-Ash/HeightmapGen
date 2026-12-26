@@ -24,6 +24,18 @@
       }
     },
     {
+      "id": "smooth",
+      "type": "blur",
+      "x": 45,
+      "y": -441,
+      "inputs": {
+        "source": "base"
+      },
+      "params": {
+        "passes": 60
+      }
+    },
+    {
       "id": "coords",
       "type": "coordinates",
       "x": 50,
@@ -40,10 +52,10 @@
       "x": 380,
       "y": 50,
       "inputs": {
-        "source": "base"
+        "source": "smooth"
       },
       "params": {
-        "scale": 0.025,
+        "scale": 0.006,
         "johansen_precision": false
       }
     },
@@ -87,7 +99,8 @@
         "seed": 936,
         "frequency": 6.0,
         "second": false,
-        "ratio": 3.0
+        "ratio": 3.0,
+        "kernel_density": 0.4
       },
       "ports": {
         "x": "x",
@@ -141,7 +154,8 @@
       "params": {
         "seed": 936,
         "frequency": 6.0,
-        "crest_octaves": 4
+        "crest_octaves": 4,
+        "frequency_ratio": 0.96
       },
       "ports": {
         "x": "x",
@@ -205,7 +219,8 @@
         "seed": 936,
         "frequency": 6.0,
         "second": true,
-        "ratio": 3.0
+        "ratio": 3.0,
+        "kernel_density": 0.4
       },
       "ports": {
         "x": "x",
@@ -258,7 +273,7 @@
         "second": "profile_2"
       },
       "params": {
-        "crest_amplitude": 0.0,
+        "crest_amplitude": 0.3,
         "second_amplitude_ratio": 0.3
       }
     },

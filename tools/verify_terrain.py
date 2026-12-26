@@ -68,7 +68,7 @@ def study_hash(dll, name):
 
 
 def captured_hash(dll, name):
-    """Compare with the DLL that preceded the modular blocks (a3237af)."""
+    """Compare with the DLL that preceded the modular blocks (a3237af). Only Johansen kept its terrain."""
     graph = load(RECONSTRUCTIONS / name / "original.json")
     return sha256(b"".join(read(dll, graph, 127, SQUARE, True)[2])).hexdigest()
 
@@ -264,8 +264,9 @@ def layered_grid(dll, graph, resolution=127):
 def compare_variants(dll, name):
     """Largest error over extra settings, negative chunks, 64-bit seeds and parallel reads."""
     cases = {
-        "Grenier": [(dict(crest_amplitude=0.36, rounding=0.027), 0.74),
-                    (dict(second_level=False, radial_attenuation=False), None)],
+        "Grenier": [(dict(crest_amplitude=0.8, rounding=0.027, blur_passes=5, kernel_density=1.7,
+                          crest_frequency_ratio=1.4), 0.74),
+                    (dict(second_level=False, radial_attenuation=False, blur_passes=0), None)],
         "Musgrave": [(dict(distortion=-0.12, octaves=9, lacunarity=2.15, hurst=0.65), None),
                      (dict(distortion=0, octaves=1), None)],
         "Johansen": [(dict(erosion_scale=0.25, strength=0.34, octaves=8), None),

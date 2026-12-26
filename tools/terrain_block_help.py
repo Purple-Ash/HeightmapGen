@@ -13,19 +13,20 @@ BLOCK_HELP = {
     ),
     # Terrain
     "musgrave": (
-        "Sums ridges across octaves. Each octave sets the next layer’s weight. "
+        "Sums ridges across octaves. Each octave bends its own point and sets the next layer’s weight. "
         "Raise Hurst to soften fine detail.",
         "initial weight = 1\n"
-        "f = lacunarity^octave\n"
-        "s = weight × (offset − |noise|)²\n"
+        "f = lacunarity^octave     p = f × scale × (X, Y, 0)\n"
+        "n = Perlin3D(p + distortion × vector noise(p))\n"
+        "s = weight × (offset − |n|)²\n"
         "next weight = clamp(gain × s, 0, 1)\n"
         "height = amplitude × Σ(s / f^hurst)",
     ),
     "grenier": (
-        "Adds ravines along the slope. The pattern combines the main ravines with optional "
-        "crest noise and a second level. The mask defaults to 1.",
-        "base = source / source amplitude\n"
+        "Blurs the source and adds ravines along its slopes. The pattern combines the main ravines "
+        "with crest noise and a second level. The mask defaults to 1.",
         "m = clamp(amplitude mask, 0, 1)\n"
+        "base = [m × blurred + (1 − m) × source] / source amplitude\n"
         "amount = ravine amplitude × m\n"
         "delta = amplitude × amount × pattern\n"
         "height = amplitude × base + delta",
@@ -50,9 +51,9 @@ BLOCK_HELP = {
     ),
     "coordinates": (
         "Scales world X and Y for noise sampling. Change Z to explore a different slice of 3D "
-        "noise.",
-        "(x, y) = scale × (X, Y)\n"
-        "z = chosen slice",
+        "noise. Raise Octave for one layer of a fractal.",
+        "f = lacunarity^octave\n"
+        "(x, y, z) = f × (scale × X, scale × Y, chosen slice)",
     ),
     "displace": (
         "Shifts X, Y and Z by the connected offsets. Distortion controls how far the "
@@ -114,18 +115,19 @@ BLOCK_HELP = {
         "noise = Perlin3D(f × x, f × y, f × z)",
     ),
     "gabor": (
-        "Adds waves from nearby cells. Here d points from a cell center to the sample and f is "
-        "the effective frequency. Send all six outputs to Phasor profile.",
-        "θ = 2πf × dot(d, direction)\n"
-        "w = exp(−2f² × |d|²)\n"
+        "Adds waves from scattered points. Here d leads from a point to the sample. Second raises "
+        "the wave frequency but keeps the size of the waves. Send all six outputs to Phasor profile.",
+        "F = frequency × (ratio if second else 1)\n"
+        "θ = 2πF × dot(d, direction)\n"
+        "w = exp(−2 × frequency² × |d|²)\n"
         "(real, imag) = Σ w × (cos θ, sin θ)",
     ),
     "crest": (
         "Uses the ravine phase to add fine noise near crests while keeping valley floors "
         "smooth.",
-        "mask = smoothstep(0.25π, 0.35π, |phase|)\n"
-        "p = 4 × frequency × (x, y)\n"
-        "detail = mask × fractal noise(p)",
+        "mask = smoothstep(0.25π, π, |phase|)\n"
+        "p = frequency ratio × frequency × (x, y)\n"
+        "detail = mask × Σ(simplex(2ⁱ × p) / 2ⁱ)",
     ),
     "phacelle": (
         "Blends waves from nearby cells. The unit slope is u and d points from a cell pivot "
@@ -211,6 +213,12 @@ BLOCK_HELP = {
         "gradient.",
         "h = source     s = step\n"
         "slope Y = [h(X, Y+s) − h(X, Y−s)] / (2s)",
+    ),
+    "blur": (
+        "Smooths out bumps before you measure slopes or add ravines. More passes remove larger bumps.",
+        "one pass, along X and then Y:\n"
+        "h′ = 0.336h + 0.242(h₋₁ + h₊₁) + 0.090(h₋₂ + h₊₂)\n"
+        "radius ≈ 1.1 × √passes samples",
     ),
     "normalize": (
         "Splits a vector into a unit direction and its length. With X and Y slopes, length "

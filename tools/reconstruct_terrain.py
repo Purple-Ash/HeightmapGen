@@ -57,18 +57,16 @@ def build(name, mode, params=None, *, source_amplitude=1.0, mask=None):
         add("output", "output", 2, 0, {"source": "original"})
         return seed_graph(graph)
 
-    add("coords", "coordinates", 0, 1, scale=p["scale"])
-    xy = pins("coords", "x y")
     seed = p["seed"]
     if name == "Musgrave":
-        xyz = pins("coords", "x y z")
-        add("vector", "vector_noise", 1, 0, xyz, seed=seed)
-        add("warped", "displace", 2, 1, {**xyz, **pins("vector", "dx dy dz")},
-            distortion=p["distortion"])
         last = None
         for i in range(p["octaves"]):
             props = dict(octave=i, lacunarity=p["lacunarity"])
-            noise = add(f"perlin_{i}", "perlin3", 3, i, pins("warped", "x y z"), seed=seed, **props)
+            xyz = pins(add(f"coords_{i}", "coordinates", 0, i, scale=p["scale"], **props), "x y z")
+            vector = add(f"vector_{i}", "vector_noise", 1, i, xyz, seed=seed)
+            warped = add(f"warped_{i}", "displace", 2, i, {**xyz, **pins(vector, "dx dy dz")},
+                         distortion=p["distortion"])
+            noise = add(f"perlin_{i}", "perlin3", 3, i, pins(warped, "x y z"), seed=seed)
             shape = add(f"ridge_{i}", "ridge_profile", 4, i, {"noise": noise}, offset=p["offset"])
             previous = pins(last, "total weight") if last else {}
             last = add(f"octave_{i}", "ridge_octave", 5 + i*0.36, i,
@@ -76,14 +74,26 @@ def build(name, mode, params=None, *, source_amplitude=1.0, mask=None):
         col = 6 + p["octaves"]*0.36
         composition = {"base": last, "ridge": "ridge_0.ridge"}
     else:
-        add("surface", "surface", 1, 0, {"source": "base"}, scale=p["scale"],
-            johansen_precision=name == "Johansen")
+        add("coords", "coordinates", 0, 1, scale=p["scale"])
+        xy = pins("coords", "x y")
+        if name == "Grenier":
+            add("smooth", "blur", 0, -0.8, {"source": "base"}, passes=p["blur_passes"])
+        add("surface", "surface", 1, 0, {"source": "smooth" if name == "Grenier" else "base"},
+            scale=p["scale"], johansen_precision=name == "Johansen")
         slopes = pins("surface", "slope_x slope_y")
         if name == "Grenier":
+            height = "surface"
             amount = add("amount", "constant", 1, 2, value=p["ravine_amplitude"])
             if mask is not None:
                 add("limit", "clamp", 1, 3, {"value": "mask"})
                 amount = add("masked", "product", 2, 2, {"first": amount, "second": "limit"})
+                # The mask also blends the blurred heights back into the source.
+                add("whole", "constant", 1, 4, value=1.0)
+                add("rest", "difference", 2, 4, {"first": "whole", "second": "limit"})
+                add("source", "surface", 1, 5, {"source": "base"}, scale=p["scale"])
+                add("bumps", "product", 3, 5, {"first": "source", "second": "rest"})
+                add("smoothed", "product", 3, 4, {"first": "surface", "second": "limit"})
+                height = add("blended", "add", 4, 4, {"first": "smoothed", "second": "bumps"})
 
             def level(index, source, start, row):
                 direction = add(f"direction_{index}", "direction", start, row,
@@ -91,20 +101,21 @@ def build(name, mode, params=None, *, source_amplitude=1.0, mask=None):
                 field = add(f"field_{index}", "gabor", start+1, row,
                             dict(xy, dir_x=direction+".x", dir_y=direction+".y"),
                             seed=seed, frequency=p["frequency"], second=index==2,
-                            ratio=p["second_frequency_ratio"])
+                            ratio=p["second_frequency_ratio"], kernel_density=p["kernel_density"])
                 return add(f"profile_{index}", "profile", start+2, row, pins(field, FIELD),
                            rounding=p["rounding"], radial_attenuation=p["radial_attenuation"])
 
             first = level(1, "surface", 2, 0)
             crest = add("crest", "crest", 6, 2, dict(xy, phase=first+".phase"),
-                        seed=seed, frequency=p["frequency"], crest_octaves=p["crest_octaves"])
+                        seed=seed, frequency=p["frequency"], crest_octaves=p["crest_octaves"],
+                        frequency_ratio=p["crest_frequency_ratio"])
             second = None
             if p["second_level"]:
                 add("enhanced", "enhance", 5, 1, dict(slopes, **pins(first, "grad_x grad_y"), amount=amount))
                 second = level(2, "enhanced", 6, 0)
             add("detail", "detail", 9, 1, dict(first=first, amount=amount, crest=crest, second=second),
                 crest_amplitude=p["crest_amplitude"], second_amplitude_ratio=p["second_amplitude_ratio"])
-            composition = dict(base="surface", delta="detail", ridge=first+".ridge")
+            composition = dict(base=height, delta="detail", ridge=first+".ridge")
             col = 10
         else:
             add("fade", "altitude_fade", 2, 1, {"height": "surface"})

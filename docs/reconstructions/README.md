@@ -19,16 +19,19 @@ the original block's seed shows where they diverge.
 
 ## Results
 
-All three single blocks matched the Windows x64 Release DLL from before the refactor
-(`a3237af`). Each expanded graph and the Johansen stack reproduced height and ridge
-**bit for bit**, so the modular images are identical to the ones below and every error
-is zero. See [metrics.json](metrics.json) for the hashes and measurements of that run.
+Each expanded graph and the Johansen stack reproduced height and ridge of the single
+block **bit for bit**, so the modular images are identical to the ones below and every
+error is zero. See [metrics.json](metrics.json) for the measurements.
+
+Johansen still gives the same terrain as the Windows x64 Release DLL from before the
+refactor (`a3237af`). Musgrave and Grenier do not: they were changed to match
+[the original implementations](../../HeightmapGenerator/differences.md).
 
 | Technique | Original ms | Expanded ms | Stack ms | Height | Ridge |
 | --- | ---: | ---: | ---: | --- | --- |
-| Musgrave | 6.365 | 9.520 | — | ![Musgrave height](Musgrave-height-original.png) | ![Musgrave ridge](Musgrave-ridge-original.png) |
-| Grenier | 67.085 | 59.774 | — | ![Grenier height](Grenier-height-original.png) | ![Grenier ridge](Grenier-ridge-original.png) |
-| Johansen | 46.495 | 50.797 | 48.120 | ![Johansen height](Johansen-height-original.png) | ![Johansen ridge](Johansen-ridge-original.png) |
+| Musgrave | 12.266 | 19.283 | — | ![Musgrave height](Musgrave-height-original.png) | ![Musgrave ridge](Musgrave-ridge-original.png) |
+| Grenier | 37.779 | 39.950 | — | ![Grenier height](Grenier-height-original.png) | ![Grenier ridge](Grenier-ridge-original.png) |
+| Johansen | 39.549 | 44.359 | 42.597 | ![Johansen height](Johansen-height-original.png) | ![Johansen ridge](Johansen-ridge-original.png) |
 
 Times are local medians of eight sequential 127 × 127 two-layer chunk reads after one
 warm-up, without graph construction or display. They vary with machine load. Images
@@ -38,12 +41,12 @@ cover four chunks from (0, 0), stitched to 253 × 253 samples. Ridge uses [−1,
 
 The [block reference](../terrain-blocks.md) has the exact calculations.
 
-- **Musgrave:** Scaled coordinates → Vector noise → Displace coordinates once, then six
-  pairs of Classic Perlin 3D and Ridge profile feeding a chain of Ridge octaves. The
-  first profile supplies the ridge.
-- **Grenier:** Height and slope → Perpendicular → Oriented Gabor → Phasor profile. Enhance
-  slope turns the slope for a second pass with `second` enabled. Ravine detail combines
-  both levels with Crest noise.
+- **Musgrave:** Six rows, one per octave: Scaled coordinates → Vector noise → Displace
+  coordinates → Classic Perlin 3D → Ridge profile. They feed a chain of Ridge octaves.
+  The first profile supplies the ridge.
+- **Grenier:** Blur → Height and slope → Perpendicular → Oriented Gabor → Phasor profile.
+  Enhance slope turns the slope for a second pass with `second` enabled. Ravine detail
+  combines both levels with Crest noise.
 - **Johansen:** Height and slope → Altitude fade → Erosion setup, then five pairs of Phacelle
   noise and Erosion octave (or one Erosion stack) and Erosion finish. Carry all eleven
   state sockets by name.

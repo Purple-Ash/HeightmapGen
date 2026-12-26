@@ -26,12 +26,14 @@ This is the lookup table for sockets, defaults, limits and exact calculations. F
 | Block and type | Sockets | Defaults | Notes and limits |
 | --- | --- | --- | --- |
 | **Musgrave ridges**<br>`musgrave` | `warp_x`?, `warp_y`? → `height`, `ridge` | `seed=42, scale=0.012, amplitude=1, octaves=6, lacunarity=2, hurst=1, offset=1, gain=2, distortion=1` | Octaves 1–16, lacunarity 1–16, Hurst and gain nonnegative. Height can exceed one. |
-| **Grenier ravines**<br>`grenier` | `source`, `slope_x`?, `slope_y`?, `amplitude_mask`? → `height`, `ridge`, `delta`, `phase` | `seed=936, scale=0.025, amplitude=1, frequency=6, ravine_amplitude=0.12, second_frequency_ratio=3, second_amplitude_ratio=0.3, rounding=0.1, crest_amplitude=0, crest_octaves=4, second_level=true, radial_attenuation=true` | Frequency positive, second ratio at least 1, rounding 0–1, crest octaves 1–12. Amplitudes and the second amplitude ratio are nonnegative. |
+| **Grenier ravines**<br>`grenier` | `source`, `slope_x`?, `slope_y`?, `amplitude_mask`? → `height`, `ridge`, `delta`, `phase` | `seed=936, scale=0.025, amplitude=1, frequency=6, ravine_amplitude=0.04, second_frequency_ratio=3, second_amplitude_ratio=0.3, rounding=0.1, crest_amplitude=0.3, crest_octaves=4, second_level=true, radial_attenuation=true, blur_passes=60, kernel_density=0.4, crest_frequency_ratio=0.96` | Frequency and crest frequency ratio positive, second ratio at least 1, rounding 0–1, crest octaves 1–12, blur passes 0–1000, kernel density above 0 and at most 16. Amplitudes and the second amplitude ratio are nonnegative. |
 | **Johansen erosion**<br>`erosion_filter` | `source` → `height`, `ridge`, `delta` | `seed=1122, scale=0.025, amplitude=1, erosion_scale=0.15, strength=0.22, octaves=5` | Octaves 0–16. The source amplitude must be positive. Each sample is evaluated locally, without water or sediment simulation. |
 
-**Musgrave** samples at `(X × scale, Y × scale, 0)`. With no warp wires, Vector noise supplies the displacement. Connecting **either** warp socket replaces all three components with `(warp_x, warp_y, 0)`. One unit of displacement spans `1 / scale` world samples, and zero distortion disables the warp. Octaves stop once the weight reaches zero. The ridge comes **only from octave zero**.
+**Musgrave** samples at `(X × scale, Y × scale, 0)`. With no warp wires, every octave moves its own point by Vector noise at that point, as in Musgrave's book. Connecting **either** warp socket instead moves the point once, by `(warp_x, warp_y, 0)`, before the octaves. One unit of displacement spans `1 / scale` world samples, and zero distortion disables the warp. Octaves stop once the weight reaches zero. The ridge comes **only from octave zero**.
 
-**Grenier** computes its own slopes when both slope inputs are empty. Otherwise supply **both** raw Slope X and Slope Y. The block normalizes them, so do not feed it slopes already scaled by Height and slope. The mask is clamped to [0, 1]. A zero mask removes the change but keeps the first phase (in radians) and ridge. With the defaults the change can be entirely positive, because the profile raises shoulders around lower channels.
+**Grenier** follows the [demo of its authors](../HeightmapGenerator/differences.md#grenier-ravines). It blurs the source with `blur_passes`, takes the slopes from the result and adds the ravines to it, so they replace the bumps of the source. The mask is clamped to [0, 1]. It scales the ravines and mixes the blurred heights with the source: a zero mask returns the source, but keeps the first phase (in radians) and ridge. `delta` contains only the ravines. It can be entirely positive, because the profile raises shoulders around lower channels.
+
+To replace the slopes, supply **both** raw Slope X and Slope Y, preferably of a blurred height: on rough slopes ravines break into pieces. The block normalizes them, so do not feed it slopes already scaled by Height and slope. The blur counts world samples and does not grow with `scale`. A `kernel_density` below 1 leaves some patches without ravines, as in the demo.
 
 **Johansen** uses the modular defaults for its hidden controls. `erosion_scale` sets the first feature size and also multiplies the initial strength. At zero strength the height is the scaled base, but the ridge can still vary.
 
@@ -41,7 +43,7 @@ This is the lookup table for sockets, defaults, limits and exact calculations. F
 | --- | --- | --- | --- |
 | **World X**<br>`world_x` | none → `height` | `scale=1, amplitude=1` | `X × scale × amplitude`. Every row has the same ramp. |
 | **World Y**<br>`world_y` | none → `height` | `scale=1, amplitude=1` | `Y × scale × amplitude`. Y runs along the sample grid, not upward. |
-| **Scaled coordinates**<br>`coordinates` | none → `x`, `y`, `z` | `scale=0.012, z=0` | Z is a constant slice through 3D noise. A larger scale makes features smaller. |
+| **Scaled coordinates**<br>`coordinates` | none → `x`, `y`, `z` | `scale=0.012, z=0, octave=0, lacunarity=2` | `lacunarity^octave × (X × scale, Y × scale, z)`. Z is a constant slice through 3D noise. A larger scale makes features smaller. Octave 0–15, lacunarity 1–16. |
 | **Displace coordinates**<br>`displace` | `x`, `y`, `z`, `dx`?, `dy`?, `dz`? → `x`, `y`, `z` | `distortion=1` | A missing displacement is zero. Changes coordinates only and samples nothing. |
 | **Domain warp**<br>`domain_warp` | `source`, `warp_x`?, `warp_y`? → `height` | `strength_x=16, strength_y=16` | Strengths are in world samples: a value of 0.25 at strength 16 reads four samples farther along. Interpolates bilinearly. |
 
@@ -59,7 +61,7 @@ Use two signed noise fields with different seeds for a warp without a systematic
 | **Vector noise**<br>`vector_noise` | `x`, `y`, `z` → `dx`, `dy`, `dz` | `seed=42` | Classic Perlin 3D with 0.5, 3.83 and 8.27 added to all axes. The code writes the last two as `0.5 + 3.33` and `0.5 + 7.77`. |
 | **Classic Perlin 3D**<br>`perlin3` | `x`, `y`, `z` → `noise` | `seed=42, octave=0, lacunarity=2` | One signed sample at `lacunarity^octave`. Octave 0–15, lacunarity 1–16. Repeats every 256 lattice units. |
 
-**Seeded noise** picks one of eight unit gradients per lattice corner, blends with `6t⁵ − 15t⁴ + 10t³`, multiplies by 1.6 and clamps to [−1, 1]. Octave `i` derives its seed from `seed + i`. **Legacy Perlin** uses corner gradients `±u ± 2v`. **Classic Perlin 3D** blends with `t² × (3 − 2t)`. To match Musgrave, use one seed for every octave and the same index and lacunarity as the paired Ridge octave.
+**Seeded noise** picks one of eight unit gradients per lattice corner, blends with `6t⁵ − 15t⁴ + 10t³`, multiplies by 1.6 and clamps to [−1, 1]. Octave `i` derives its seed from `seed + i`. **Legacy Perlin** uses corner gradients `±u ± 2v`. **Classic Perlin 3D** blends with `t² × (3 − 2t)`. To match Musgrave, use one seed for every octave. Set the index and lacunarity of the paired Ridge octave on Scaled coordinates, and leave them alone on Classic Perlin 3D: each octave must be scaled before Vector noise moves it.
 
 ## Slopes and directions
 
@@ -67,6 +69,7 @@ Use two signed noise fields with different seeds for a warp without a systematic
 | --- | --- | --- | --- |
 | **Slope X**<br>`gradient_x` | `source` → `height` | `step=1` | Central difference over `2 × step`, in height units per world sample. Step is an integer from 1 to 1024. |
 | **Slope Y**<br>`gradient_y` | `source` → `height` | `step=1` | As Slope X, along Y. |
+| **Blur**<br>`blur` | `source` → `height` | `passes=60` | Each pass weighs five neighbors by 0.090404, 0.241812, 0.335568, 0.241812 and 0.090404 along X, then Y. The standard deviation is about `1.1 × √passes` world samples. Passes 0–1000. Keeps the source amplitude. |
 | **Height and slope**<br>`surface` | `source` → `height`, `slope_x`, `slope_y` | `scale=0.025, johansen_precision=false` | Slopes per scaled coordinate unit. Use the same scale as Scaled coordinates. The source amplitude must be positive. |
 | **Normalize vector**<br>`normalize` | `x`, `y` → `x`, `y`, `length` | — | A zero input returns three zeros. |
 | **Perpendicular**<br>`direction` | `x`, `y` → `x`, `y` | — | Unit vector `(−y, x) / length`, or `(1, 0)` when the length is at most 10⁻¹². |
@@ -108,17 +111,17 @@ weight = sat(gain × weighted)            uses the signal before spectral attenu
 
 | Block and type | Sockets | Defaults | Notes and limits |
 | --- | --- | --- | --- |
-| **Oriented Gabor**<br>`gabor` | `x`, `y`, `dir_x`, `dir_y` → `real`, `imag`, `real_dx`, `real_dy`, `imag_dx`, `imag_dy` | `seed=936, frequency=6, second=false, ratio=3` | Frequency positive, ratio at least 1. `second` selects a separate seed stream and multiplies the frequency by `ratio`. Supply a unit direction; its length affects the phase rate. |
+| **Oriented Gabor**<br>`gabor` | `x`, `y`, `dir_x`, `dir_y` → `real`, `imag`, `real_dx`, `real_dy`, `imag_dx`, `imag_dy` | `seed=936, frequency=6, second=false, ratio=3, kernel_density=0.4` | Frequency positive, ratio at least 1, density above 0 and at most 16. `second` selects a separate seed stream and multiplies the wave frequency by `ratio`; the kernels keep their size and number. Supply a unit direction; its length affects the phase rate. |
 | **Phasor profile**<br>`profile` | `real`, `imag`, `real_dx`, `real_dy`, `imag_dx`, `imag_dy` → `height`, `grad_x`, `grad_y`, `ridge`, `phase` | `rounding=0.1, radial_attenuation=true` | Rounding 0–1. Phase zero is the valley bottom and ±π the high side. |
 | **Enhance slope**<br>`enhance` | `slope_x`, `slope_y`, `grad_x`, `grad_y`, `amount` → `slope_x`, `slope_y` | — | `slope + amount × gradient`. Derivatives of a varying amount are omitted. |
-| **Crest noise**<br>`crest` | `x`, `y`, `phase` → `detail`, `mask` | `seed=936, frequency=6, crest_octaves=4` | Frequency positive, octaves 1–12. `mask` is `smoothstep(0.25π, 0.35π, abs(phase))`. |
-| **Ravine detail**<br>`detail` | `first`, `amount`, `crest`?, `second`? → `delta` | `crest_amplitude=0, second_amplitude_ratio=0.3` | Missing optional inputs are zero. `amount` is not clamped, so clamp a custom mask upstream. |
+| **Crest noise**<br>`crest` | `x`, `y`, `phase` → `detail`, `mask` | `seed=936, frequency=6, crest_octaves=4, frequency_ratio=0.96` | Frequency and ratio positive, octaves 1–12. `mask` is `smoothstep(0.25π, π, abs(phase))`. |
+| **Ravine detail**<br>`detail` | `first`, `amount`, `crest`?, `second`? → `delta` | `crest_amplitude=0.3, second_amplitude_ratio=0.3` | Missing optional inputs are zero. `amount` is not clamped, so clamp a custom mask upstream. |
 
-**Oriented Gabor** visits the 5 × 5 cells around `floor(f × (x,y))`, each with one jittered center. For displacement `d` from a center:
+**Oriented Gabor** visits the 7 × 7 cells around `floor(frequency × (x,y))`. Each has a random number of centers at random positions, `kernel_density` on average. Centers more than three cells away weigh less than 2 × 10⁻⁸ and are skipped. For displacement `d` from a center:
 
 ```text
-σ = 0.5 / f        g = exp(−dot(d,d) / (2σ²))        weights below 10⁻⁸ are skipped
-angle = 2π × f × dot(d, direction)
+σ = 0.5 / frequency        g = exp(−dot(d,d) / (2σ²))
+angle = 2π × frequency × (ratio if second else 1) × dot(d, direction)
 real += g × cos(angle)        imag += g × sin(angle)
 ```
 
@@ -136,7 +139,7 @@ ridge = −cos(phase)
 
 The gradients use differences of ±0.001 in the real and imaginary values, then the chain rule with the four field derivatives.
 
-**Crest noise** multiplies its mask by signed noise at `(x,y) × frequency × 4`, with a separate seed stream, lacunarity 2 and persistence 0.5. **Ravine detail** returns `amount × (first + crest_amplitude × crest + second_amplitude_ratio × first × second)`.
+**Crest noise** multiplies its mask by signed simplex noise at `(x,y) × frequency × frequency_ratio`, with a separate seed stream. Each octave doubles the frequency and halves the weight, and the sum is not divided by the weights. **Ravine detail** returns `amount × (first + crest_amplitude × crest + second_amplitude_ratio × first × second)`.
 
 ## Johansen components
 
@@ -230,7 +233,7 @@ ridge = target × (1 − ridge_mask)
 
 **Restrict erosion to steep areas.** Connect the source to Slope X and Slope Y, both to Normalize vector, and `length` to Smoothstep. Start with `low=0.005` and `high=0.03`, in height units per world sample, and adjust for the source amplitude. Connect the result to Grenier's `amplitude_mask`.
 
-**Combine two filters without adding the base twice.** Feed one unit-amplitude base to Grenier and Johansen, both with amplitude one. Mix their `delta` sockets with Combine and send the result to `Height composition.delta`, with the original source on `base`. Wire the ridge separately. For sequential erosion, feed the first filter's height into the second instead.
+**Combine two filters without adding the base twice.** Feed one unit-amplitude base to Grenier and Johansen, both with amplitude one. Mix their `delta` sockets with Combine and send the result to `Height composition.delta`, with the original source on `base`, or a Blur of it to replace its bumps with ravines. Wire the ridge separately. For sequential erosion, feed the first filter's height into the second instead.
 
 **Check a reconstruction.** Open a [comparison graph](reconstructions/README.md) and change only the original seed to make differences visible. For raw samples, run the [verification script](../tools/verify_terrain.py).
 
@@ -242,5 +245,5 @@ ridge = target × (1 − ridge_mask)
 | Scalar math, warping and gradients | [Original generators](../HeightmapGenerator/library/core/ScalarGraphGenerators.cpp) and [modular evaluator](../HeightmapGenerator/library/core/TerrainComponent.cpp) |
 | Noise | [Seeded](../HeightmapGenerator/library/core/WorldNoise.h), [legacy Perlin and Brownian](../HeightmapGenerator/library/core/PerlinGenerator.cpp), [Voronoi](../HeightmapGenerator/library/core/VoronoiGenerator.cpp), [white](../HeightmapGenerator/library/core/Helpers.h) |
 | Musgrave | [Generator](../HeightmapGenerator/library/core/MusgraveGenerator.cpp) and [classic noise](../HeightmapGenerator/library/core/ClassicNoise.h) |
-| Grenier | [Generator](../HeightmapGenerator/library/core/GrenierGenerator.cpp) and [wave field and profile](../HeightmapGenerator/library/core/RavineKernel.h) |
+| Grenier | [Generator](../HeightmapGenerator/library/core/GrenierGenerator.cpp), [wave field and profile](../HeightmapGenerator/library/core/RavineKernel.h) and [blur](../HeightmapGenerator/library/core/BlurGenerator.cpp) |
 | Johansen | [Generator](../HeightmapGenerator/library/core/ErosionFilterGenerator.cpp) and [Phacelle and octave updates](../HeightmapGenerator/library/core/ErosionKernel.h) |

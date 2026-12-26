@@ -2,25 +2,27 @@
   "version": 1,
   "nodes": [
     {
-      "id": "coords",
+      "id": "coords_0",
       "type": "coordinates",
       "x": 50,
-      "y": 400,
+      "y": 50,
       "inputs": {},
       "params": {
         "scale": 0.012,
-        "z": 0.0
+        "z": 0.0,
+        "octave": 0,
+        "lacunarity": 2.0
       }
     },
     {
-      "id": "vector",
+      "id": "vector_0",
       "type": "vector_noise",
       "x": 380,
       "y": 50,
       "inputs": {
-        "x": "coords",
-        "y": "coords",
-        "z": "coords"
+        "x": "coords_0",
+        "y": "coords_0",
+        "z": "coords_0"
       },
       "params": {
         "seed": 42
@@ -38,17 +40,17 @@
       }
     },
     {
-      "id": "warped",
+      "id": "warped_0",
       "type": "displace",
       "x": 710,
-      "y": 400,
+      "y": 50,
       "inputs": {
-        "x": "coords",
-        "y": "coords",
-        "z": "coords",
-        "dx": "vector",
-        "dy": "vector",
-        "dz": "vector"
+        "x": "coords_0",
+        "y": "coords_0",
+        "z": "coords_0",
+        "dx": "vector_0",
+        "dy": "vector_0",
+        "dz": "vector_0"
       },
       "params": {
         "distortion": 1.0
@@ -68,9 +70,9 @@
       "x": 1040,
       "y": 50,
       "inputs": {
-        "x": "warped",
-        "y": "warped",
-        "z": "warped"
+        "x": "warped_0",
+        "y": "warped_0",
+        "z": "warped_0"
       },
       "params": {
         "seed": 42,
@@ -117,18 +119,81 @@
       }
     },
     {
+      "id": "coords_1",
+      "type": "coordinates",
+      "x": 50,
+      "y": 400,
+      "inputs": {},
+      "params": {
+        "scale": 0.012,
+        "z": 0.0,
+        "octave": 1,
+        "lacunarity": 2.0
+      }
+    },
+    {
+      "id": "vector_1",
+      "type": "vector_noise",
+      "x": 380,
+      "y": 400,
+      "inputs": {
+        "x": "coords_1",
+        "y": "coords_1",
+        "z": "coords_1"
+      },
+      "params": {
+        "seed": 42
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "warped_1",
+      "type": "displace",
+      "x": 710,
+      "y": 400,
+      "inputs": {
+        "x": "coords_1",
+        "y": "coords_1",
+        "z": "coords_1",
+        "dx": "vector_1",
+        "dy": "vector_1",
+        "dz": "vector_1"
+      },
+      "params": {
+        "distortion": 1.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z",
+        "dx": "dx",
+        "dy": "dy",
+        "dz": "dz"
+      }
+    },
+    {
       "id": "perlin_1",
       "type": "perlin3",
       "x": 1040,
       "y": 400,
       "inputs": {
-        "x": "warped",
-        "y": "warped",
-        "z": "warped"
+        "x": "warped_1",
+        "y": "warped_1",
+        "z": "warped_1"
       },
       "params": {
         "seed": 42,
-        "octave": 1,
+        "octave": 0,
         "lacunarity": 2.0
       },
       "ports": {
@@ -177,18 +242,81 @@
       }
     },
     {
+      "id": "coords_2",
+      "type": "coordinates",
+      "x": 50,
+      "y": 750,
+      "inputs": {},
+      "params": {
+        "scale": 0.012,
+        "z": 0.0,
+        "octave": 2,
+        "lacunarity": 2.0
+      }
+    },
+    {
+      "id": "vector_2",
+      "type": "vector_noise",
+      "x": 380,
+      "y": 750,
+      "inputs": {
+        "x": "coords_2",
+        "y": "coords_2",
+        "z": "coords_2"
+      },
+      "params": {
+        "seed": 42
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "warped_2",
+      "type": "displace",
+      "x": 710,
+      "y": 750,
+      "inputs": {
+        "x": "coords_2",
+        "y": "coords_2",
+        "z": "coords_2",
+        "dx": "vector_2",
+        "dy": "vector_2",
+        "dz": "vector_2"
+      },
+      "params": {
+        "distortion": 1.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z",
+        "dx": "dx",
+        "dy": "dy",
+        "dz": "dz"
+      }
+    },
+    {
       "id": "perlin_2",
       "type": "perlin3",
       "x": 1040,
       "y": 750,
       "inputs": {
-        "x": "warped",
-        "y": "warped",
-        "z": "warped"
+        "x": "warped_2",
+        "y": "warped_2",
+        "z": "warped_2"
       },
       "params": {
         "seed": 42,
-        "octave": 2,
+        "octave": 0,
         "lacunarity": 2.0
       },
       "ports": {
@@ -237,18 +365,81 @@
       }
     },
     {
+      "id": "coords_3",
+      "type": "coordinates",
+      "x": 50,
+      "y": 1100,
+      "inputs": {},
+      "params": {
+        "scale": 0.012,
+        "z": 0.0,
+        "octave": 3,
+        "lacunarity": 2.0
+      }
+    },
+    {
+      "id": "vector_3",
+      "type": "vector_noise",
+      "x": 380,
+      "y": 1100,
+      "inputs": {
+        "x": "coords_3",
+        "y": "coords_3",
+        "z": "coords_3"
+      },
+      "params": {
+        "seed": 42
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "warped_3",
+      "type": "displace",
+      "x": 710,
+      "y": 1100,
+      "inputs": {
+        "x": "coords_3",
+        "y": "coords_3",
+        "z": "coords_3",
+        "dx": "vector_3",
+        "dy": "vector_3",
+        "dz": "vector_3"
+      },
+      "params": {
+        "distortion": 1.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z",
+        "dx": "dx",
+        "dy": "dy",
+        "dz": "dz"
+      }
+    },
+    {
       "id": "perlin_3",
       "type": "perlin3",
       "x": 1040,
       "y": 1100,
       "inputs": {
-        "x": "warped",
-        "y": "warped",
-        "z": "warped"
+        "x": "warped_3",
+        "y": "warped_3",
+        "z": "warped_3"
       },
       "params": {
         "seed": 42,
-        "octave": 3,
+        "octave": 0,
         "lacunarity": 2.0
       },
       "ports": {
@@ -297,18 +488,81 @@
       }
     },
     {
+      "id": "coords_4",
+      "type": "coordinates",
+      "x": 50,
+      "y": 1450,
+      "inputs": {},
+      "params": {
+        "scale": 0.012,
+        "z": 0.0,
+        "octave": 4,
+        "lacunarity": 2.0
+      }
+    },
+    {
+      "id": "vector_4",
+      "type": "vector_noise",
+      "x": 380,
+      "y": 1450,
+      "inputs": {
+        "x": "coords_4",
+        "y": "coords_4",
+        "z": "coords_4"
+      },
+      "params": {
+        "seed": 42
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "warped_4",
+      "type": "displace",
+      "x": 710,
+      "y": 1450,
+      "inputs": {
+        "x": "coords_4",
+        "y": "coords_4",
+        "z": "coords_4",
+        "dx": "vector_4",
+        "dy": "vector_4",
+        "dz": "vector_4"
+      },
+      "params": {
+        "distortion": 1.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z",
+        "dx": "dx",
+        "dy": "dy",
+        "dz": "dz"
+      }
+    },
+    {
       "id": "perlin_4",
       "type": "perlin3",
       "x": 1040,
       "y": 1450,
       "inputs": {
-        "x": "warped",
-        "y": "warped",
-        "z": "warped"
+        "x": "warped_4",
+        "y": "warped_4",
+        "z": "warped_4"
       },
       "params": {
         "seed": 42,
-        "octave": 4,
+        "octave": 0,
         "lacunarity": 2.0
       },
       "ports": {
@@ -357,18 +611,81 @@
       }
     },
     {
+      "id": "coords_5",
+      "type": "coordinates",
+      "x": 50,
+      "y": 1800,
+      "inputs": {},
+      "params": {
+        "scale": 0.012,
+        "z": 0.0,
+        "octave": 5,
+        "lacunarity": 2.0
+      }
+    },
+    {
+      "id": "vector_5",
+      "type": "vector_noise",
+      "x": 380,
+      "y": 1800,
+      "inputs": {
+        "x": "coords_5",
+        "y": "coords_5",
+        "z": "coords_5"
+      },
+      "params": {
+        "seed": 42
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "scalars": {
+        "seed": [
+          "input",
+          "Seed"
+        ]
+      }
+    },
+    {
+      "id": "warped_5",
+      "type": "displace",
+      "x": 710,
+      "y": 1800,
+      "inputs": {
+        "x": "coords_5",
+        "y": "coords_5",
+        "z": "coords_5",
+        "dx": "vector_5",
+        "dy": "vector_5",
+        "dz": "vector_5"
+      },
+      "params": {
+        "distortion": 1.0
+      },
+      "ports": {
+        "x": "x",
+        "y": "y",
+        "z": "z",
+        "dx": "dx",
+        "dy": "dy",
+        "dz": "dz"
+      }
+    },
+    {
       "id": "perlin_5",
       "type": "perlin3",
       "x": 1040,
       "y": 1800,
       "inputs": {
-        "x": "warped",
-        "y": "warped",
-        "z": "warped"
+        "x": "warped_5",
+        "y": "warped_5",
+        "z": "warped_5"
       },
       "params": {
         "seed": 42,
-        "octave": 5,
+        "octave": 0,
         "lacunarity": 2.0
       },
       "ports": {
