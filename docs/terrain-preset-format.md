@@ -57,8 +57,13 @@ marked `chunkMath` can read them. A branch can contain one `blender`.
   `domain_warp` and `channel` keep the amplitude of their source. Math nodes such
   as `combine` and `multiply` always count as amplitude 1, so bring heights to about
   0 to 1 before one of these filters reads them.
-- **Slopes for `grenier`.** Connect `gradient_x` and `gradient_y` with `step` 1.
-  The slopes of `surface` are already scaled and distort the second ravine level.
+- **Slopes for `grenier`.** The node blurs its source and follows the slopes of the
+  result, so it needs no slope inputs. To replace them, connect `gradient_x` and
+  `gradient_y` with `step` 1, and place a `blur` before them: ravines break into pieces
+  on rough slopes. The slopes of `surface` are already scaled and distort the second
+  ravine level.
+- **Size of a blur.** `blur` and the `blur_passes` of `grenier` count passes over
+  neighboring world samples, so the blur does not grow with `scale`.
 - **Legacy seeds.** `legacy_perlin` and `legacy_brownian` ignore a `seed` in
   `params`, so that old terrain keeps its shape. A seed connected through
   `scalars` works, except 0, which also selects the original noise.

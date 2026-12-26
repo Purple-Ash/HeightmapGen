@@ -4,6 +4,7 @@
 #include "HeightmapGenContext.h"
 #include "onnxruntime_cxx_api.h"
 #include <array>
+#include <deque>
 #include <vector>
 #include <unordered_map>
 #include <memory>
@@ -18,7 +19,7 @@ constexpr int maxOutputStride = 1 + 32;
 enum class FilterSocket : int32_t {
 	Height,
 	Ridge,
-	Delta, // height added by the filter, in output units
+	Delta, // height added by the erosion or the ravines, in output units
 	Phase, // ravine phase in [-pi, pi], Grenier only
 };
 constexpr int32_t firstExtraSocket = int32_t(FilterSocket::Delta);
@@ -213,6 +214,29 @@ public:
 		const GradientSettings& gradient);
 };
 
+// Keeps recently used tiles, because one height depends on thousands of source heights.
+class BlurGeneratorImpl : public GeneratorImpl {
+	static constexpr int32_t tileSide = 128;
+	struct Tile {
+		std::once_flag filled;
+		std::vector<float> heights;
+	};
+	std::shared_ptr<GeneratorImpl> source;
+	std::vector<double> weights; // center first
+	size_t maxTiles;
+	std::mutex tileMutex;
+	std::unordered_map<Vec2Int, std::shared_ptr<Tile>> tiles;
+	std::deque<Vec2Int> tileOrder;
+
+	std::shared_ptr<Tile> findTile(Vec2Int index);
+	std::vector<float> computeTile(Vec2Int index) const;
+	float getHeight(Vec2Int pos) override;
+public:
+	BlurGeneratorImpl(ContextImpl* ctx, const CommonSettings& common, const BlurSettings& blur);
+	float heightAmplitude() const override { return source->heightAmplitude(); }
+	void clearAllCache() override;
+};
+
 class CombineGeneratorImpl : public GeneratorImpl {
 	CombineSettings combineSettings;
 	std::shared_ptr<GeneratorImpl> first;
@@ -248,10 +272,11 @@ public:
 class GrenierGeneratorImpl : public GeneratorImpl {
 	GrenierSettings grenierSettings;
 	std::shared_ptr<GeneratorImpl> source;
+	std::shared_ptr<GeneratorImpl> smoothed; // the source itself without blur passes
 	std::shared_ptr<GeneratorImpl> slopeX;
 	std::shared_ptr<GeneratorImpl> slopeY;
 	std::shared_ptr<GeneratorImpl> amplitudeMask;
-	void carve(Vec2Int pos, float sourceHeight, terrainMath::Vec2d slope, float* pixel, double* extra);
+	void carve(Vec2Int pos, float smoothedHeight, terrainMath::Vec2d slope, float* pixel, double* extra);
 	float getHeight(Vec2Int pos) override;
 	void samplePointData(Vec2Int pos, float* buffer) override;
 	void generateChunkData(Vec2Int chunkPos, float* buffer) override;
@@ -261,6 +286,7 @@ public:
 	void sampleSockets(Vec2Int pos, float* buffer, double* extra) override;
 	GrenierGeneratorImpl(ContextImpl* ctx, const CommonSettings& common,
 		const GrenierSettings& grenier);
+	void clearAllCache() override;
 };
 
 class OnnxGeneratorImpl : public GeneratorImpl {

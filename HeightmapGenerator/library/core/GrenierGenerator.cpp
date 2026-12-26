@@ -1,7 +1,5 @@
-// CPU, world-space adaptation of the slope-guided procedural ravines in
-// Grenier et al., Computer Graphics Forum 43(1), 2024, doi:10.1111/cgf.14992.
-// The sparse Gabor field is keyed by world cells instead of a fixed image UV.
-// See differences.md for the differences from the paper and its demo.
+// Adds the ravines of RavineKernel.h to a source, along the slopes of its blurred heights.
+// See differences.md for the differences from Grenier et al.
 
 #include "HeightSlopes.h"
 #include "RavineKernel.h"
@@ -18,11 +16,14 @@ bool valid(const GrenierSettings& c, const CommonSettings& common) {
 	return common.resolution >= 2 && std::isfinite(common.scale) && common.scale > 0 && common.scale <= 1000000.0f
 		   && std::isfinite(common.amplitude) && std::isfinite(c.frequency) && c.frequency > 0
 		   && double(common.scale) * c.frequency * c.secondFrequencyRatio <= 1000000.0
-		   && double(common.scale) * c.frequency * 4.0 * std::pow(2.0, c.crestOctaves - 1) <= 1000000.0
+		   && double(common.scale) * c.frequency * c.crestFrequencyRatio * std::pow(2.0, c.crestOctaves - 1)
+				  <= 1000000.0
 		   && std::isfinite(c.amplitude) && c.amplitude >= 0 && std::isfinite(c.secondFrequencyRatio)
 		   && c.secondFrequencyRatio >= 1 && std::isfinite(c.secondAmplitudeRatio) && c.secondAmplitudeRatio >= 0
 		   && std::isfinite(c.rounding) && c.rounding >= 0 && c.rounding <= 1 && std::isfinite(c.crestAmplitude)
 		   && c.crestAmplitude >= 0 && c.crestOctaves >= 1 && c.crestOctaves <= 12
+		   && std::isfinite(c.crestFrequencyRatio) && c.crestFrequencyRatio > 0 && std::isfinite(c.kernelDensity)
+		   && c.kernelDensity > 0 && c.kernelDensity <= maxKernelDensity
 		   && ((c.slopeX == nullptr) == (c.slopeY == nullptr));
 }
 
@@ -35,6 +36,13 @@ GrenierGeneratorImpl::GrenierGeneratorImpl(
 	  amplitudeMask(resolveInput(ctx, grenier.amplitudeMask, false)) {
 	if (!valid(grenier, common) || !std::isfinite(source->heightAmplitude()) || source->heightAmplitude() <= 0)
 		throw std::invalid_argument("Invalid Grenier settings");
+	if (grenier.blurPasses != 0) {
+		CommonSettings blur = common;
+		blur.cacheable = false;
+		smoothed = std::make_shared<BlurGeneratorImpl>(ctx, blur, BlurSettings{grenier.source, grenier.blurPasses});
+	} else {
+		smoothed = source;
+	}
 }
 
 uint32_t GrenierGeneratorImpl::outputLayerMask() const { return settings.requestedLayers & HG_LAYER_RIDGE_MAP; }
@@ -51,11 +59,11 @@ int32_t GrenierGeneratorImpl::socketCount() const { return int32_t(FilterSocket:
 
 void GrenierGeneratorImpl::sampleSockets(Vec2Int pos, float* pixel, double* extra) {
 	const double baseAmplitude = source->heightAmplitude();
-	const float height = source->getPoint(pos, true);
+	const float height = smoothed->getPoint(pos, true);
 	// Gradients and Gabor derivatives are both expressed per scaled world unit.
 	const Vec2d slope = slopeX && slopeY ? Vec2d{slopeX->getPoint(pos, true) / baseAmplitude / settings.scale,
 											   slopeY->getPoint(pos, true) / baseAmplitude / settings.scale}
-										 : ravineSlope(sampleNeighbors(*source, pos), baseAmplitude, settings.scale);
+										 : ravineSlope(sampleNeighbors(*smoothed, pos), baseAmplitude, settings.scale);
 	carve(pos, height, slope, pixel, extra);
 }
 
@@ -65,7 +73,7 @@ void GrenierGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buffer) {
 		GeneratorImpl::generateChunkData(chunkPos, buffer);
 		return;
 	}
-	const PaddedHeights heights(*source, *origin, settings.resolution);
+	const PaddedHeights heights(*smoothed, *origin, settings.resolution);
 	const double baseAmplitude = source->heightAmplitude();
 	const int32_t stride = getOutputStride();
 	for (int32_t x = 0; x < settings.resolution; ++x) {
@@ -77,24 +85,37 @@ void GrenierGeneratorImpl::generateChunkData(Vec2Int chunkPos, float* buffer) {
 	}
 }
 
-// Adds the ravines of one point to its source height.
-void GrenierGeneratorImpl::carve(Vec2Int pos, float sourceHeight, Vec2d slope, float* pixel, double* extra) {
-	const double height = sourceHeight / double(source->heightAmplitude());
-	const double mask = amplitudeMask ? std::clamp(double(amplitudeMask->getPoint(pos, true)), 0.0, 1.0) : 1.0;
+void GrenierGeneratorImpl::clearAllCache() {
+	GeneratorImpl::clearAllCache();
+	if (smoothed != source) smoothed->clearAllCache();
+}
+
+// Adds the ravines of one point to its smoothed height.
+void GrenierGeneratorImpl::carve(Vec2Int pos, float smoothedHeight, Vec2d slope, float* pixel, double* extra) {
+	const double baseAmplitude = source->heightAmplitude();
+	double height = smoothedHeight / baseAmplitude;
+	double mask = 1.0;
+	if (amplitudeMask) {
+		// Ravines replace the bumps of the source. Where there are none, the source stays as it is.
+		mask = std::clamp(double(amplitudeMask->getPoint(pos, true)), 0.0, 1.0);
+		if (mask < 1.0) height = height * mask + source->getPoint(pos, true) / baseAmplitude * (1.0 - mask);
+	}
 	const double amplitude = double(grenierSettings.amplitude) * mask;
 	const Vec2d p{double(pos.x) * settings.scale, double(pos.y) * settings.scale};
-	const Pattern first = pattern(p, slope, grenierSettings.frequency, grenierSettings.rounding,
+	const Kernels kernels{grenierSettings.frequency, grenierSettings.kernelDensity};
+	const Pattern first = pattern(p, slope, grenierSettings.frequency, kernels, grenierSettings.rounding,
 		grenierSettings.radialAttenuation, worldNoise::mix(settings.seed));
 	double detail = amplitude * first.height;
-	if (grenierSettings.crestAmplitude > 0) {
-		const double frequency = grenierSettings.frequency * crestFrequencyRatio;
+	const double crestWeight = crestMask(first.phase);
+	if (grenierSettings.crestAmplitude > 0 && crestWeight > 0) {
+		const double frequency = double(grenierSettings.frequency) * grenierSettings.crestFrequencyRatio;
 		const double crest = crestNoise(p * frequency, settings.seed, grenierSettings.crestOctaves);
-		detail += amplitude * grenierSettings.crestAmplitude * crestMask(first.phase) * crest;
+		detail += amplitude * grenierSettings.crestAmplitude * (crestWeight * crest);
 	}
 	if (grenierSettings.secondLevel) {
 		const Vec2d enhancedSlope{slope.x + amplitude * first.gradX, slope.y + amplitude * first.gradY};
 		const Pattern second = pattern(p, enhancedSlope,
-			grenierSettings.frequency * grenierSettings.secondFrequencyRatio, grenierSettings.rounding,
+			double(grenierSettings.frequency) * grenierSettings.secondFrequencyRatio, kernels, grenierSettings.rounding,
 			grenierSettings.radialAttenuation, worldNoise::mix(settings.seed ^ secondLevelSeedSalt));
 		detail += amplitude * grenierSettings.secondAmplitudeRatio * first.height * second.height;
 	}

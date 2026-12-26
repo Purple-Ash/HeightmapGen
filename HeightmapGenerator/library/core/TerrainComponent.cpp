@@ -101,6 +101,12 @@ class Component final : public GeneratorImpl {
 		case Op::Fade:
 			check(p[param::fade::valleyAltitude] < p[param::fade::peakAltitude]);
 			break;
+		case Op::Coordinates:
+			// Octave 0 ignores the lacunarity, which callers of the C API may leave at 0.
+			check(integer(p[param::coordinates::octave], 0, 15)
+				  && (p[param::coordinates::octave] == 0
+					  || (p[param::coordinates::lacunarity] >= 1 && p[param::coordinates::lacunarity] <= 16)));
+			break;
 		case Op::Perlin3: {
 			const float lacunarity = p[param::perlin3::lacunarity];
 			check(integer(p[param::perlin3::octave], 0, 15) && lacunarity >= 1 && lacunarity <= 16);
@@ -124,13 +130,15 @@ class Component final : public GeneratorImpl {
 			check(spec.ports[0] == 0 && parents[0]->heightAmplitude() > 0);
 			break;
 		case Op::Gabor:
-			check(p[param::gabor::frequency] > 0 && p[param::gabor::ratio] >= 1);
+			check(p[param::gabor::frequency] > 0 && p[param::gabor::ratio] >= 1 && p[param::gabor::kernelDensity] > 0
+				  && p[param::gabor::kernelDensity] <= ravines::maxKernelDensity);
 			break;
 		case Op::Profile:
 			check(p[param::profile::rounding] >= 0 && p[param::profile::rounding] <= 1);
 			break;
 		case Op::Crest:
-			check(p[param::crest::frequency] > 0 && integer(p[param::crest::octaves], 1, 12));
+			check(p[param::crest::frequency] > 0 && integer(p[param::crest::octaves], 1, 12)
+				  && p[param::crest::frequencyRatio] > 0);
 			break;
 		case Op::Compose:
 			check(parents[0] || parents[1]);
@@ -222,6 +230,9 @@ class Component final : public GeneratorImpl {
 			break;
 		case Op::Coordinates:
 			out = {double(pos.x) * settings.scale, double(pos.y) * settings.scale, p[param::coordinates::z]};
+			for (int i = 0; i < p[param::coordinates::octave]; ++i)
+				for (int axis = 0; axis < 3; ++axis)
+					out[axis] *= p[param::coordinates::lacunarity];
 			break;
 		case Op::VectorNoise: {
 			const auto noise = basis->vectorNoise({v[0], v[1], v[2]});
@@ -277,13 +288,13 @@ class Component final : public GeneratorImpl {
 		}
 		case Op::Gabor: {
 			using namespace param::gabor;
-			double f = double(p[frequency]) * (p[second] ? p[ratio] : 1.0);
-			if (!safe(v[0] * f, v[1] * f)) {
+			const double waves = double(p[frequency]) * (p[second] ? p[ratio] : 1.0);
+			if (!safe(v[0] * p[frequency], v[1] * p[frequency])) {
 				out.fill(NAN);
 				break;
 			}
-			auto field = ravines::gaborField(
-				{v[0], v[1]}, {v[2], v[3]}, f, worldNoise::mix(seed ^ (p[second] ? ravines::secondLevelSeedSalt : 0)));
+			auto field = ravines::gaborField({v[0], v[1]}, {v[2], v[3]}, waves, {p[frequency], p[kernelDensity]},
+				worldNoise::mix(seed ^ (p[second] ? ravines::secondLevelSeedSalt : 0)));
 			out = {field.real, field.imag, field.realDx, field.realDy, field.imagDx, field.imagDy};
 			break;
 		}
@@ -298,13 +309,14 @@ class Component final : public GeneratorImpl {
 			break;
 		case Op::Crest: {
 			const int octaves = int(p[param::crest::octaves]);
-			const Vec2d point = Vec2d{v[0], v[1]} * (p[param::crest::frequency] * ravines::crestFrequencyRatio);
+			const Vec2d point =
+				Vec2d{v[0], v[1]} * (double(p[param::crest::frequency]) * p[param::crest::frequencyRatio]);
 			if (!safe(std::ldexp(point.x, octaves), std::ldexp(point.y, octaves))) {
 				out.fill(NAN);
 				break;
 			}
 			const double mask = ravines::crestMask(v[2]);
-			out = {mask * ravines::crestNoise(point, seed, octaves), mask};
+			out = {mask > 0 ? mask * ravines::crestNoise(point, seed, octaves) : 0, mask};
 			break;
 		}
 		case Op::Detail:

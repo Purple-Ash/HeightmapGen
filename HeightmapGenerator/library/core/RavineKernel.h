@@ -1,7 +1,6 @@
-// CPU, world-space adaptation of the slope-guided procedural ravines in
-// Grenier et al., Computer Graphics Forum 43(1), 2024, doi:10.1111/cgf.14992.
-// The sparse Gabor field is keyed by world cells instead of a fixed image UV.
-// See differences.md for the differences from the paper and its demo.
+// The procedural ravines of Grenier et al., Computer Graphics Forum 43(1), 2024,
+// doi:10.1111/cgf.14992, as in the authors' WebGL demo, for an unbounded world.
+// See differences.md for the differences from the demo and the paper.
 
 #pragma once
 #include "TerrainMath.h"
@@ -21,8 +20,9 @@ using terrainMath::Vec2d;
 constexpr uint64_t crestSeedSalt = 0xbb67ae8584caa73bULL;
 constexpr uint64_t secondLevelSeedSalt = 0x3c6ef372fe94f82bULL;
 
-// Crest detail has this many times the ravine frequency.
-constexpr double crestFrequencyRatio = 4.0;
+// Kernels weigh less than 2e-8 beyond this distance, in cells.
+constexpr int kernelReach = 3;
+constexpr float maxKernelDensity = 16.0f;
 
 struct ComplexField {
 	double real = 0, imag = 0;
@@ -44,34 +44,60 @@ inline double profile(double real, double imag, double rounding, bool radialAtte
 	return radial * angular + (1.0 - radial) * 0.5;
 }
 
-inline ComplexField gaborField(Vec2d p, Vec2d direction, double frequency, uint64_t seed) {
-	// Each cell has one deterministic impulse. The Gaussian footprint is local,
-	// so the same position is evaluated independently in any chunk order.
-	const double sx = p.x * frequency, sy = p.y * frequency;
-	const int64_t cellX = int64_t(std::floor(sx)), cellY = int64_t(std::floor(sy));
-	const double sigma = 0.5 / frequency;
-	const double inverseSigma2 = 1.0 / (sigma * sigma);
+// Size and number of the Gabor kernels. Both ravine levels share them.
+struct Kernels {
+	double cellFrequency; // cells per scaled world unit. A kernel's sigma is half a cell.
+	double density;		  // average number of kernels per cell
+};
+
+// The authors spread a fixed number of kernels evenly at random over their map. On an
+// unbounded world that is a Poisson process: each cell has its own random number of kernels.
+inline int kernelCount(double random, double density) {
+	double probability = std::exp(-density), total = probability;
+	int count = 0;
+	while (random >= total && count < 64) {
+		probability *= density / ++count;
+		total += probability;
+	}
+	return count;
+}
+
+// Position in cells of one kernel of a cell with the given hash.
+inline Vec2d kernelPosition(int64_t cellX, int64_t cellY, uint64_t cellHash, int index) {
+	const uint64_t h = worldNoise::mix(cellHash + uint64_t(index) + 1);
+	return {double(cellX) + worldNoise::unit(worldNoise::mix(h)),
+		double(cellY) + worldNoise::unit(worldNoise::mix(h ^ 0x6a09e667f3bcc909ULL))};
+}
+
+inline ComplexField gaborField(Vec2d p, Vec2d direction, double frequency, const Kernels& kernels, uint64_t seed) {
+	// Kernels belong to world cells and reach only a few of them, so the same
+	// position gives the same result in any chunk order.
+	const double cells = kernels.cellFrequency;
+	const Vec2d local = p * cells;
+	const int64_t cellX = int64_t(std::floor(local.x)), cellY = int64_t(std::floor(local.y));
+	const double inverseSigma2 = 4.0 * cells * cells;
+	const double ax = tau * frequency * direction.x, ay = tau * frequency * direction.y;
 	ComplexField field{};
-	// This window cuts off impulses that still weigh up to exp(-8).
-	for (int oy = -2; oy <= 2; ++oy) {
-		for (int ox = -2; ox <= 2; ++ox) {
+	for (int oy = -kernelReach; oy <= kernelReach; ++oy) {
+		for (int ox = -kernelReach; ox <= kernelReach; ++ox) {
 			const int64_t ix = cellX + ox, iy = cellY + oy;
 			const uint64_t h = worldNoise::cellHash(ix, iy, seed);
-			const double px = (double(ix) + worldNoise::unit(worldNoise::mix(h))) / frequency;
-			const double py = (double(iy) + worldNoise::unit(worldNoise::mix(h ^ 0x6a09e667f3bcc909ULL))) / frequency;
-			const double dx = p.x - px, dy = p.y - py;
-			const double gaussian = std::exp(-0.5 * (dx * dx + dy * dy) * inverseSigma2);
-			if (gaussian < 1e-8) continue;
-			const double angle = tau * frequency * (dx * direction.x + dy * direction.y);
-			const double cosine = std::cos(angle), sine = std::sin(angle);
-			const double gx = -dx * inverseSigma2, gy = -dy * inverseSigma2;
-			const double ax = tau * frequency * direction.x, ay = tau * frequency * direction.y;
-			field.real += gaussian * cosine;
-			field.imag += gaussian * sine;
-			field.realDx += gaussian * (gx * cosine - ax * sine);
-			field.realDy += gaussian * (gy * cosine - ay * sine);
-			field.imagDx += gaussian * (gx * sine + ax * cosine);
-			field.imagDy += gaussian * (gy * sine + ay * cosine);
+			const int count = kernelCount(worldNoise::unit(worldNoise::mix(h)), kernels.density);
+			for (int i = 0; i < count; ++i) {
+				const Vec2d offset = local - kernelPosition(ix, iy, h, i);
+				if (offset.x * offset.x + offset.y * offset.y >= kernelReach * kernelReach) continue;
+				const double dx = offset.x / cells, dy = offset.y / cells;
+				const double gaussian = std::exp(-0.5 * (dx * dx + dy * dy) * inverseSigma2);
+				const double angle = dx * ax + dy * ay;
+				const double cosine = std::cos(angle), sine = std::sin(angle);
+				const double gx = -dx * inverseSigma2, gy = -dy * inverseSigma2;
+				field.real += gaussian * cosine;
+				field.imag += gaussian * sine;
+				field.realDx += gaussian * (gx * cosine - ax * sine);
+				field.realDy += gaussian * (gy * cosine - ay * sine);
+				field.imagDx += gaussian * (gx * sine + ax * cosine);
+				field.imagDy += gaussian * (gy * sine + ay * cosine);
+			}
 		}
 	}
 	return field;
@@ -95,16 +121,42 @@ inline Pattern shape(const ComplexField& field, double rounding, bool radialAtte
 		dhReal * field.realDy + dhImag * field.imagDy, -std::cos(phase), phase};
 }
 
-// Crest detail fades in where the ravine phase approaches a ridge. The paper ends the
-// fade at 3pi/4 and the authors' demo at pi.
-inline double crestMask(double phase) { return smoothstep(0.25 * pi, 0.35 * pi, std::abs(phase)); }
+// Crest detail fades in toward the ridges, up to pi as in the authors' demo. The paper
+// ends the fade at 3pi/4.
+inline double crestMask(double phase) { return smoothstep(0.25 * pi, pi, std::abs(phase)); }
+
+// Simplex noise as in the authors' demo: corner gradients are random points of a square.
+inline double simplexNoise(Vec2d p, uint64_t seed) {
+	constexpr double skew = 0.366025404, unskew = 0.211324865; // (sqrt(3) - 1) / 2, (3 - sqrt(3)) / 6
+	const double s = (p.x + p.y) * skew;
+	const double ix = std::floor(p.x + s), iy = std::floor(p.y + s);
+	const Vec2d first{p.x - ix + (ix + iy) * unskew, p.y - iy + (ix + iy) * unskew};
+	auto corner = [&](int dx, int dy) {
+		const Vec2d d{first.x - dx + (dx + dy) * unskew, first.y - dy + (dx + dy) * unskew};
+		const double weight = 0.5 - (d.x * d.x + d.y * d.y);
+		if (weight <= 0) return 0.0;
+		const uint64_t h = worldNoise::cellHash(int64_t(ix) + dx, int64_t(iy) + dy, seed);
+		const double gx = 2.0 * worldNoise::unit(worldNoise::mix(h)) - 1.0;
+		const double gy = 2.0 * worldNoise::unit(worldNoise::mix(h ^ 0x6a09e667f3bcc909ULL)) - 1.0;
+		return weight * weight * weight * weight * (d.x * gx + d.y * gy);
+	};
+	const int right = first.x >= first.y;
+	return 70.0 * (corner(0, 0) + corner(right, 1 - right) + corner(1, 1));
+}
 
 // Takes coordinates already multiplied by the crest frequency.
 inline double crestNoise(Vec2d p, uint64_t seed, int octaves) {
-	return worldNoise::fractal(p.x, p.y, worldNoise::mix(seed ^ crestSeedSalt), octaves, 2.0, 0.5);
+	double total = 0.0, weight = 1.0;
+	for (int i = 0; i < octaves; ++i) {
+		total += weight * simplexNoise(p, worldNoise::mix(seed ^ crestSeedSalt));
+		p = p * 2.0;
+		weight *= 0.5;
+	}
+	return total;
 }
 
-inline Pattern pattern(Vec2d p, Vec2d slope, double frequency, double rounding, bool radialAttenuation, uint64_t seed) {
-	return shape(gaborField(p, directionFor(slope), frequency, seed), rounding, radialAttenuation);
+inline Pattern pattern(Vec2d p, Vec2d slope, double frequency, const Kernels& kernels, double rounding,
+	bool radialAttenuation, uint64_t seed) {
+	return shape(gaborField(p, directionFor(slope), frequency, kernels, seed), rounding, radialAttenuation);
 }
 } // namespace ravines

@@ -2,10 +2,13 @@
 #include "../library/core/TerrainComponentLayout.h"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -121,12 +124,31 @@ TEST_F(TerrainComponents, DeltaIsInOutputUnits) {
 	common.amplitude = 3;
 	auto g = createGrenierGenerator(ctx, common, {base});
 	auto j = createErosionFilterGenerator(ctx, common, {base});
-	for (auto original : {g, j}) {
+	// Ravines are added to the blurred source.
+	auto blurred = createBlurGenerator(ctx, common, {base});
+	for (auto [original, start] : {std::pair{g, blurred}, std::pair{j, base}}) {
 		ASSERT_NE(original, nullptr);
 		auto delta = createTerrainComponent(ctx, common, {TerrainOp::Select, {original}, {2}});
 		ASSERT_NE(delta, nullptr);
 		EXPECT_EQ(getOutputStride(delta), 1);
-		EXPECT_NEAR(getPoint(original, 31, -13), getPoint(base, 31, -13) * 1.5 + getPoint(delta, 31, -13), 1e-6);
+		EXPECT_NEAR(getPoint(original, 31, -13), getPoint(start, 31, -13) * 1.5 + getPoint(delta, 31, -13), 1e-6);
 	}
+}
+
+// The octave of Coordinates scales the point before it is distorted, as each octave of
+// the Musgrave generator does.
+TEST_F(TerrainComponents, CoordinatesScaleByOctave) {
+	auto at = [&](std::initializer_list<float> parameters) {
+		TerrainComponentSettings settings{TerrainOp::Coordinates};
+		std::copy(parameters.begin(), parameters.end(), settings.parameters);
+		return createTerrainComponent(ctx, common, settings);
+	};
+	auto plain = at({});
+	auto third = at({0, 3, 2.5f});
+	ASSERT_NE(plain, nullptr);
+	ASSERT_NE(third, nullptr);
+	EXPECT_FLOAT_EQ(getPoint(third, -31, 13), getPoint(plain, -31, 13) * 2.5f * 2.5f * 2.5f);
+	EXPECT_EQ(at({0, 3, 0.5f}), nullptr);
+	EXPECT_EQ(at({0, 0.5f, 2}), nullptr);
 }
 } // namespace

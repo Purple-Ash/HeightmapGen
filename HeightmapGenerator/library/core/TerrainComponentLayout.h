@@ -16,15 +16,15 @@ namespace param {
 namespace clamp { enum { minimum, maximum }; }
 namespace power { enum { exponent }; }
 namespace smoothstep { enum { low, high }; }
-namespace coordinates { enum { z }; }
+namespace coordinates { enum { z, octave, lacunarity }; }
 namespace displace { enum { distortion }; }
 namespace perlin3 { enum { octave, lacunarity }; }
 namespace ridgeProfile { enum { offset }; }
 namespace ridgeOctave { enum { octave, hurst, lacunarity, gain }; }
 namespace surface { enum { johansenPrecision }; }
-namespace gabor { enum { frequency, second, ratio }; }
+namespace gabor { enum { frequency, second, ratio, kernelDensity }; }
 namespace profile { enum { rounding, radialAttenuation }; }
-namespace crest { enum { frequency, octaves }; }
+namespace crest { enum { frequency, octaves, frequencyRatio }; }
 namespace detail { enum { crestAmplitude, secondAmplitudeRatio }; }
 namespace fade { enum { valleyAltitude, peakAltitude }; }
 namespace erosionStart {
@@ -103,7 +103,9 @@ constexpr Layout layouts[] = {
 	{TerrainOp::Product, 2, 1, 2},
 	{TerrainOp::Difference, 2, 1, 2},
 	{TerrainOp::Smoothstep, 1, 1, 1, {{"low", param::smoothstep::low}, {"high", param::smoothstep::high}}},
-	{TerrainOp::Coordinates, 0, 3, 0, {{"z", param::coordinates::z}}},
+	{TerrainOp::Coordinates, 0, 3, 0,
+		{{"z", param::coordinates::z}, {"octave", param::coordinates::octave},
+			{"lacunarity", param::coordinates::lacunarity}}},
 	{TerrainOp::VectorNoise, 3, 3, 3},
 	{TerrainOp::Displace, 6, 3, 3, {{"distortion", param::displace::distortion}}},
 	{TerrainOp::Perlin3, 3, 1, 3, {{"octave", param::perlin3::octave}, {"lacunarity", param::perlin3::lacunarity}}},
@@ -114,11 +116,14 @@ constexpr Layout layouts[] = {
 	{TerrainOp::Surface, 1, 3, 1, {{"johansen_precision", param::surface::johansenPrecision}}},
 	{TerrainOp::Direction, 2, 2, 2},
 	{TerrainOp::Gabor, 4, 6, 4,
-		{{"frequency", param::gabor::frequency}, {"second", param::gabor::second}, {"ratio", param::gabor::ratio}}},
+		{{"frequency", param::gabor::frequency}, {"second", param::gabor::second}, {"ratio", param::gabor::ratio},
+			{"kernel_density", param::gabor::kernelDensity}}},
 	{TerrainOp::Profile, 6, 5, 6,
 		{{"rounding", param::profile::rounding}, {"radial_attenuation", param::profile::radialAttenuation}}},
 	{TerrainOp::EnhancedSlope, 5, 2, 5},
-	{TerrainOp::Crest, 3, 2, 3, {{"frequency", param::crest::frequency}, {"crest_octaves", param::crest::octaves}}},
+	{TerrainOp::Crest, 3, 2, 3,
+		{{"frequency", param::crest::frequency}, {"crest_octaves", param::crest::octaves},
+			{"frequency_ratio", param::crest::frequencyRatio}}},
 	{TerrainOp::Detail, 4, 1, 2,
 		{{"crest_amplitude", param::detail::crestAmplitude},
 			{"second_amplitude_ratio", param::detail::secondAmplitudeRatio}}},

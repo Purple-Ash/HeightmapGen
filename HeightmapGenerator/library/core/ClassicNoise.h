@@ -11,6 +11,8 @@ public:
 	double noise(Point point) const;
 	// Musgrave's VecNoise: three fields sampled at decorrelated offsets.
 	Point vectorNoise(Point point) const;
+	// Musgrave's DistNoise: noise at a point moved by vectorNoise.
+	double distortedNoise(Point point, double distortion) const;
 
 private:
 	std::array<uint8_t, 256> permutation{};
@@ -60,4 +62,9 @@ inline double ClassicNoise::noise(Point p) const {
 inline ClassicNoise::Point ClassicNoise::vectorNoise(Point p) const {
 	auto component = [&](double offset) { return noise({p.x + 0.5 + offset, p.y + 0.5 + offset, p.z + 0.5 + offset}); };
 	return {component(0.0), component(3.33), component(7.77)};
+}
+
+inline double ClassicNoise::distortedNoise(Point p, double distortion) const {
+	const Point offset = vectorNoise(p);
+	return noise({p.x + distortion * offset.x, p.y + distortion * offset.y, p.z + distortion * offset.z});
 }

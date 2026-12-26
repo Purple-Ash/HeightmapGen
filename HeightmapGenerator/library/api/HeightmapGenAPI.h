@@ -94,8 +94,9 @@ struct ScalarNoiseSettings {
 };
 
 // Musgrave's ridged multifractal. Distortion is in noise coordinates.
-// Both inputs absent: built-in VecNoise. Otherwise use the supplied 2D
-// displacement field, with zero displacement on any missing axis.
+// Both inputs absent: built-in DistNoise, which distorts every octave. Otherwise
+// the supplied 2D displacement field moves the point once, before the octaves,
+// with zero displacement on any missing axis.
 struct MusgraveSettings {
 	int32_t octaves = 6;
 	float lacunarity = 2.0f;
@@ -119,6 +120,15 @@ struct GradientSettings {
 	Generator source = nullptr;
 	int32_t axis = 0; // 0: d/dx, 1: d/dy
 	int32_t step = 1; // central difference radius in world samples
+};
+
+// Blurs a source with passes of the five-tap filter (0.090404, 0.241812, 0.335568,
+// 0.241812, 0.090404) on both axes, from the terrain enhancement demo of Grenier et
+// al. The standard deviation is about 1.1 * sqrt(passes) world samples. The first read
+// of an area computes a tile of heights, so single points are slow until then.
+struct BlurSettings {
+	Generator source = nullptr;
+	int32_t passes = 60; // 0 to 1000
 };
 
 struct CombineSettings {
@@ -147,24 +157,32 @@ struct MultiplySettings {
 };
 
 // World-space, slope-guided two-level Gabor ravines after Grenier et al.
-// slopeX/Y and amplitudeMask are optional scalar-field inputs. Slopes are raw
+// Ravines follow the slopes of the blurred source and are added to it.
+// amplitudeMask is an optional field in [0, 1]. It scales the ravines, and blends the
+// blurred heights back into the source where there are none. slopeX/Y optionally
+// replace the slopes. Connect both or neither. They are raw
 // height differences per world sample, as createGradientGenerator returns them.
 // TerrainOp::Surface slopes are already divided by amplitude and scale, which
 // this generator does itself, so they would distort the second level.
+// The defaults are those of the authors' demo for its first terrain. The demo measures
+// frequencies per map, this library per scaled world unit, so frequency has its own.
 struct GrenierSettings {
 	Generator source = nullptr;
 	Generator slopeX = nullptr;
 	Generator slopeY = nullptr;
 	Generator amplitudeMask = nullptr;
-	float frequency = 6.0f;
-	float amplitude = 0.12f;
+	float frequency = 6.0f; // ravines per scaled world unit
+	float amplitude = 0.04f;
 	float secondFrequencyRatio = 3.0f;
 	float secondAmplitudeRatio = 0.3f;
 	float rounding = 0.1f;
-	float crestAmplitude = 0.0f;
+	float crestAmplitude = 0.3f; // relative to amplitude
 	int32_t crestOctaves = 4;
 	bool secondLevel = true;
 	bool radialAttenuation = true;
+	int32_t blurPasses = 60; // of createBlurGenerator, 0 to use the source as it is
+	float kernelDensity = 0.4f; // Gabor kernels per square of side 1 / frequency
+	float crestFrequencyRatio = 0.96f; // crest noise frequency relative to frequency
 };
 
 struct BPGeneratorSettings {
@@ -242,6 +260,7 @@ extern "C" {
 	HG_API Generator createMusgraveGenerator(Context ctx, CommonSettings commonSettings, MusgraveSettings musgraveSettings);
 	HG_API Generator createDomainWarpGenerator(Context ctx, CommonSettings commonSettings, DomainWarpSettings warpSettings);
 	HG_API Generator createGradientGenerator(Context ctx, CommonSettings commonSettings, GradientSettings gradientSettings);
+	HG_API Generator createBlurGenerator(Context ctx, CommonSettings commonSettings, BlurSettings blurSettings);
 	HG_API Generator createCombineGenerator(Context ctx, CommonSettings commonSettings, CombineSettings combineSettings);
 	HG_API Generator createConstantGenerator(Context ctx, CommonSettings commonSettings, ConstantSettings constantSettings);
 	HG_API Generator createSubtractGenerator(Context ctx, CommonSettings commonSettings, SubtractSettings subtractSettings);

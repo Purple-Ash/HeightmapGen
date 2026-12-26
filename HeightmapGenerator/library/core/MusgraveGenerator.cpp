@@ -1,6 +1,6 @@
 // F. Kenton Musgrave, Texturing & Modeling: A Procedural Approach, 3rd ed.
-// DistNoise / VecNoise (pp. 450-451) applied once before RidgedMultifractal
-// (pp. 504-505). The noise basis follows Ken Perlin's classic noise3.
+// RidgedMultifractal (pp. 504-505) built on DistNoise / VecNoise (pp. 450-451), so
+// every octave distorts its own point. The noise basis follows Ken Perlin's classic noise3.
 // See differences.md for the differences from the book.
 #include "Generators.h"
 #include "WorldNoise.h"
@@ -42,22 +42,17 @@ float MusgraveGeneratorImpl::getHeight(Vec2Int pos) {
 void MusgraveGeneratorImpl::samplePointData(Vec2Int pos, float* buffer) {
 	Point p{double(pos.x) * settings.scale, double(pos.y) * settings.scale, 0.0};
 	const double strength = musgraveSettings.distortion;
+	const bool externalWarp = warpX || warpY;
 	if (strength != 0.0) {
-		if (warpX || warpY) {
-			if (warpX) p.x += strength * warpX->getPoint(pos, true);
-			if (warpY) p.y += strength * warpY->getPoint(pos, true);
-		} else {
-			// Evaluate all components at the original point before displacing it.
-			const Point warp = basis.vectorNoise(p);
-			p.x += strength * warp.x;
-			p.y += strength * warp.y;
-			p.z += strength * warp.z;
-		}
+		if (warpX) p.x += strength * warpX->getPoint(pos, true);
+		if (warpY) p.y += strength * warpY->getPoint(pos, true);
 	}
 
 	double total = 0.0, weight = 1.0;
 	for (int i = 0; i < musgraveSettings.octaves; ++i) {
-		const double ridge = musgraveSettings.offset - std::abs(basis.noise(p));
+		const bool distorted = strength != 0.0 && !externalWarp;
+		const double noise = distorted ? basis.distortedNoise(p, strength) : basis.noise(p);
+		const double ridge = musgraveSettings.offset - std::abs(noise);
 		const double signal = ridge * ridge * weight;
 		if (i == 0 && (outputLayerMask() & HG_LAYER_RIDGE_MAP))
 			buffer[1] = float(2.0 * std::clamp(signal, 0.0, 1.0) - 1.0);

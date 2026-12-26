@@ -1,13 +1,11 @@
 # Differences from the original algorithms
 
-Where the ravine, ridge and erosion generators depart from the work they are based
-on. Differences are kept because changing them would change terrain that was already
-generated and saved.
+Where the ravine, ridge and erosion generators depart from the work they are based on.
 
 | Generator | Compared with | Result |
 |---|---|---|
-| [Grenier](#grenier-ravines) | Paper and the authors' WebGL demo | The first ravine level matches the demo. Smoothing, the second level and crest detail differ |
-| [Musgrave](#musgrave-ridged-multifractal) | Book, 3rd edition, pp. 504-505 | The ridged multifractal matches. The point is distorted once, not at every octave |
+| [Grenier](#grenier-ravines) | The authors' WebGL demo and the paper | Matches the demo. The paper itself differs from the demo in four places |
+| [Musgrave](#musgrave-ridged-multifractal) | Book, 3rd edition, pp. 504-505 | Matches |
 | [Johansen](#johansen-erosion-filter) | The shader and its mouse-paint variation | The filter matches. Its inputs and some defaults differ |
 
 "Matches" means that the original formulas and this library gave the same result for
@@ -24,72 +22,55 @@ Patterns*, Computer Graphics Forum 43(1), 2024,
 (`augmented_terrain`, commit `e0c7597`).
 
 Code: [GrenierGenerator.cpp](library/core/GrenierGenerator.cpp),
-[RavineKernel.h](library/core/RavineKernel.h).
+[RavineKernel.h](library/core/RavineKernel.h),
+[BlurGenerator.cpp](library/core/BlurGenerator.cpp).
+
+The demo's shader was compiled and run next to this library with the random numbers of
+this library, on both terrains of the demo and on fractal noise. Heights differed by less
+than 0.0003 % of the terrain height on average. Single points can differ more, up to 1 %
+on the noise: where the ground is almost flat, rounding decides which way a ravine runs.
+[Grenier.cpp](tests/Grenier.cpp) repeats the comparison with a second implementation of
+the demo.
 
 ### Where the paper and the demo disagree
 
-This library follows the demo in the first three rows, and neither in the last one.
+This library follows the demo.
 
-| What | Paper | Demo | Here |
-|---|---|---|---|
-| Fade at forks | Toward the average of the ravine profile (equation 8) | Toward 0.5 | Toward 0.5 |
-| Second level strength | 0.2 of the first (section 4.3) | 0.3 | `secondAmplitudeRatio` defaults to 0.3 |
-| Crest strength | Not scaled by the ravine amplitude (equation 10) | Scaled by it | Scaled by it |
-| Crest fade | Phase from 0.25π to 0.75π (equation 10) | 0.25π to π | 0.25π to 0.35π |
+| What | Paper | Demo and here |
+|---|---|---|
+| Fade at forks | Toward the average of the ravine profile (equation 8), 0.424 with the default rounding | Toward 0.5 |
+| Second level strength | 0.2 of the first (section 4.3) | 0.3, `secondAmplitudeRatio` |
+| Crest strength | Not scaled by the ravine amplitude (equation 10) | Scaled by it |
+| Crest fade | Phase from 0.25π to 0.75π (equation 10) | 0.25π to π |
 
-**Fade at forks.** Where the wave has no clear phase, the height fades to a constant.
-The average of the profile depends on `rounding`:
+### Adapted to an unbounded world
 
-| `rounding` | 0 | 0.01 | 0.1 (default) | 0.5 | 1 |
-|---|---|---|---|---|---|
-| Average | 0.500 | 0.464 | 0.424 | 0.392 | 0.380 |
+The demo works on one map with a fixed size. This library has no map, so everything the
+demo measures per map is a setting:
 
-With the default rounding, using 0.5 raises the ravine profile by 0.0038 on average
-and by at most 0.075, before it is multiplied by the ravine amplitude.
+| What | Demo | Here |
+|---|---|---|
+| Ravine frequency | Per map: 50 on the first terrain, 35 on the second | `frequency`, per scaled world unit. The default of 6 has no counterpart |
+| Blur before measuring slopes | 60 passes on the first terrain, 5 on the second, one pixel apart | `blurPasses`, 60, one world sample apart |
+| Number of kernels | 20 × frequency, spread over the map at random | `kernelDensity`, 0.4 per ravine cell on average, which is the first terrain. The second has 0.57 |
+| Crest noise frequency | 48 per map on both terrains | `crestFrequencyRatio`, 0.96 times the ravine frequency, which is the first terrain. The second has 1.37 |
+| Amplitude map | An image for each terrain. The paper derives it from drainage or takes it from the user | The optional `amplitudeMask` input. Without it the map is 1: ravines appear everywhere and the blurred terrain replaces the source |
 
-### Different from both
+Drainage depends on the whole terrain, so this library cannot derive the amplitude map
+while it generates separate chunks.
 
-| What | Paper and demo | Here | Effect |
-|---|---|---|---|
-| Orientation | Follows the slope of a smoothed copy of the terrain. The demo blurs 60 or 5 times, depending on the terrain | Follows the slope of the source as it is | Ravines also turn with small bumps in the source. Smooth the source, or connect `slopeX` and `slopeY`, to avoid it |
-| Amplitude map | From drainage and the distance to rivers. On by default in the demo | Optional `amplitudeMask` input, otherwise 1 everywhere | Ravines also appear in valleys and near rivers unless a mask is connected |
+### Remaining differences
 
-### Different from the demo
-
-| What | Demo | Here | Effect |
-|---|---|---|---|
-| Base height | Where the amplitude map is strong, the smoothed terrain replaces the original | Always the source | Small bumps in the source stay visible under the ravines |
-| Second level size | Reuses the kernel width of the first level | Kernel width shrinks with the ravine spacing | Second-level ravines are about a third as long |
-| Number of kernels | 20 × frequency over the whole map, about 0.4 per cell at frequency 50 | Exactly one per cell | Fewer patches without a clear ravine: 0.2 % of the area instead of 14 % |
-| Crest noise | Simplex noise, fixed frequency 48, octaves summed as they are | Gradient noise at 4 times the ravine frequency, divided by the sum of the octave weights | Finer detail follows the ravine size, and is weaker at the same setting |
-| Crest detail | On, factor 0.3 | Off, `crestAmplitude` defaults to 0 | Smooth crests by default |
-| Ravine amplitude | 0.04 | 0.12 | Stronger default. Frequencies cannot be compared directly: the demo's is per map, ours per scaled world unit |
-| Flat ground | Direction undefined | Ravines run along the x axis | |
-
-A patch counts as having no clear ravine where the fade at forks is more than half.
-
-The width of a kernel (σ = 0.5 / frequency) for the first level, its weight of 1, the
-constant c = 24 (equation 7), the rounding, the frequency ratio of 3, the 4 crest
-octaves and the profile gradient measured over ±0.001 all match the demo.
-
-### Gabor cutoff
-
-The demo adds up every kernel on the map. This library sums only the 5 × 5 cells around
-the sample. A Gaussian never reaches zero, so a kernel just outside this window can
-still weigh up to exp(−8), about 0.0003. The field can therefore jump very slightly at
-a cell border.
-
-Compared with a 9 × 9 window over a million samples, the ravine profile changed by
-0.000007 on average and by at most 0.0016, before the ravine amplitude. That is too
-small to see. A wider window or a kernel that reaches zero would remove it, but cost
-time or change the terrain.
-
-### Changed for this library
-
+- Kernels more than 3 cells away are skipped. They weigh less than 2 × 10⁻⁸.
+- The demo's simplex noise adds the wrong corners where two of them are exactly equally
+  far. This library picks one of them.
+- The demo leaves the direction on flat ground undefined. Here ravines run along the
+  y axis.
+- Source heights are divided by the source amplitude first.
 - Everything is computed on the CPU per world position, so chunks match at their borders
   and can be generated in any order.
-- Source heights are divided by the source amplitude first.
-- The ridge map output (`−cos(phase)`) is an addition.
+- The ridge map output (`−cos(phase)`) and the `slopeX` and `slopeY` inputs, which
+  replace the slopes of the blurred terrain, are additions.
 
 ## Musgrave ridged multifractal
 
@@ -100,20 +81,19 @@ pp. 504-505 were compared line by line for this file.
 Code: [MusgraveGenerator.cpp](library/core/MusgraveGenerator.cpp),
 [ClassicNoise.h](library/core/ClassicNoise.h).
 
-The octave loop gives exactly the same numbers as the book. The defaults for `hurst`
-(1), `offset` (1) and `gain` (2) are the ones the book suggests. The loop here ends once
-the weight is 0, which only saves time: every later octave would add 0.
+`DistNoise` is the basis function of the fractal, so every octave distorts its own point.
+With `distortion` 0 the basis is plain noise. The heights are the same as the book's
+([Musgrave.cpp](tests/Musgrave.cpp)), and so are the defaults for `hurst` (1), `offset`
+(1) and `gain` (2). The loop here ends once the weight is 0, which only saves time: every
+later octave would add 0.
 
-| What | Book | Here | Effect |
-|---|---|---|---|
-| Distortion | `DistNoise` is a basis function, so a fractal built on it distorts the point again at every octave | The point is distorted once, before the octave loop | Different terrain, without the extra fine wisps. Distorting per octave would need about four times as many noise evaluations |
-| Random numbers | The C library's generator | A fixed 64-bit hash of the seed | Different pattern, but the same on every platform |
+The random numbers come from a fixed 64-bit hash of the seed instead of the C library's
+generator, so the pattern is the same on every platform.
 
-The book also distorts a point once before a fractal loop, in the `terran` planet shader
-(pp. 470-471). That shader is a different function and is not part of this library.
-
-The `warpX` and `warpY` inputs, which replace the built-in distortion, and the ridge map
-output are additions.
+The `warpX` and `warpY` inputs and the ridge map output are additions. The inputs replace
+the built-in distortion and move the point once, before the octaves. The book does that in
+the `terran` planet shader (pp. 470-471), a different function that is not part of this
+library.
 
 Musgrave's older
 [1998 code](https://engineering.purdue.edu/~ebertd/texture/musgrave/Cloud/fractal.c) is

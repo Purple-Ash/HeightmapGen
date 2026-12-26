@@ -67,6 +67,10 @@ HG_API Generator createGradientGenerator(Context ctx, CommonSettings commonSetti
 	return createGenerator<GradientGeneratorImpl>(ctx, commonSettings, gradientSettings);
 }
 
+HG_API Generator createBlurGenerator(Context ctx, CommonSettings commonSettings, BlurSettings blurSettings) {
+	return createGenerator<BlurGeneratorImpl>(ctx, commonSettings, blurSettings);
+}
+
 HG_API Generator createCombineGenerator(Context ctx, CommonSettings commonSettings, CombineSettings combineSettings) {
 	return createGenerator<CombineGeneratorImpl>(ctx, commonSettings, combineSettings);
 }

@@ -452,6 +452,10 @@ class Builder {
 		return createGradientGenerator(ctx, c, {input(n, "source"), int(n.kind == "gradient_y"), n.params.at("step")});
 	}
 
+	Generator blur(const Node& n, const CommonSettings& c) {
+		return createBlurGenerator(ctx, c, {input(n, "source"), n.params.at("passes")});
+	}
+
 	Generator constant(const Node& n, const CommonSettings& c) {
 		return createConstantGenerator(ctx, c, {n.params.at("value")});
 	}
@@ -478,7 +482,8 @@ class Builder {
 			{input(n, "source"), input(n, "slope_x"), input(n, "slope_y"), input(n, "amplitude_mask"),
 				p.at("frequency"), p.at("ravine_amplitude"), p.at("second_frequency_ratio"),
 				p.at("second_amplitude_ratio"), p.at("rounding"), p.at("crest_amplitude"), p.at("crest_octaves"),
-				p.at("second_level"), p.at("radial_attenuation")});
+				p.at("second_level"), p.at("radial_attenuation"), p.at("blur_passes"), p.at("kernel_density"),
+				p.at("crest_frequency_ratio")});
 	}
 
 	Generator erosionFilter(const Node& n, const CommonSettings& c) {
@@ -565,6 +570,7 @@ class Builder {
 			{"domain_warp", &Builder::domainWarp},
 			{"gradient_x", &Builder::gradient},
 			{"gradient_y", &Builder::gradient},
+			{"blur", &Builder::blur},
 			{"erosion_filter", &Builder::erosionFilter},
 			{"grenier", &Builder::grenier},
 			{"combine", &Builder::combine},
